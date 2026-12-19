@@ -1,0 +1,19 @@
+{
+  "name": "Shield Wall Arena 3D",
+  "short_name": "Shield Wall",
+  "description": "Mobile 3D-Strategiespiel mit vier Fraktionen.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#141713",
+  "theme_color": "#141713",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
