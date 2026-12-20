@@ -1160,9 +1160,6 @@ function update() {
     }
   }
 
-  gameElapsedFrames++;
-  if (spearCooldown > 0) spearCooldown--;
-  const spearBtn = document.getElementById('btn-spear');
   goldTimer++;
   const playerFlags = flags.filter(f => f.owner === playerTeam).length;
   if (goldTimer >= 60 && !eliminated[playerTeam]) { goldTimer = 0; gold += 5 + playerFlags * 12; }
