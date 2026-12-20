@@ -562,7 +562,7 @@ function createCharacterMesh(team, type, isPlayer = false) {
   const height = isPlayer ? 24 : (type === 'defender' ? 20 : 18);
   const scale = isPlayer ? 1.08 : 1;
   group.scale.setScalar(scale);
-  const teamColor = isPlayer ? 0x347fb4 : TEAM_HEX[team];
+  const teamColor = TEAM_HEX[team];
   const clothMat = new THREE.MeshStandardMaterial({ color: teamColor, roughness: 0.78 });
   const darkCloth = new THREE.MeshStandardMaterial({ color: 0x292b2d, roughness: 0.92 });
   const leatherMat = new THREE.MeshStandardMaterial({ color: 0x493326, roughness: 0.9 });
