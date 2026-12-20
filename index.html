@@ -251,6 +251,7 @@ const BIOMES = [
 
 let selectedBiome = BIOMES[0];
 let selectedPlayerColor = 'blue';
+let playerTeam = 'blue';
 
 function renderBiomePicker() {
   const grid = document.getElementById('biome-grid');
@@ -267,9 +268,9 @@ renderBiomePicker();
 
 const W = 1360, H = 960;
 const RIVER_X = W / 2;
-const RIVER_HALF_W = 46;
-const BRIDGE_Y = H / 2;
-const BRIDGE_HALF_H = 56;
+let RIVER_HALF_W = 46;
+let BRIDGE_Y = H / 2;
+let BRIDGE_HALF_H = 56;
 const BASE_HALF = 112;
 const GATE_HALF_W = 30;
 
@@ -288,14 +289,17 @@ const upgrades = { dmg: 1, armor: 1, speed: 1, range: 1 };
 const upgradeCosts = { dmg: 60, armor: 60, speed: 50, range: 70 };
 
 const aiState = {};
+const AI_STYLES = ['aggressor', 'expander', 'guardian', 'raider'];
 function initAIState() {
-  for (const t of ['red', 'purple', 'green']) {
-    aiState[t] = {
-      gold: 150, timer: 0, cap: 22, order: 'attack', orderTimer: 0, stuck: {},
-      upgrades: { dmg: 1, armor: 1, speed: 1, range: 1 },
-      costs: { dmg: 60, armor: 60, speed: 50, range: 70 }
-    };
-  }
+  const opponents = TEAMS.filter(t => t !== playerTeam);
+  const shuffled = [...AI_STYLES].sort(() => Math.random() - 0.5);
+  opponents.forEach((t, i) => {
+    const style = shuffled[i];
+    aiState[t] = { gold: 150, timer: 0, cap: style === 'aggressor' ? 26 : 22,
+      order: style === 'guardian' ? 'shieldwall' : 'attack', orderTimer: 0,
+      style, styleTimer: 0, stuck: {}, upgrades: { dmg: 1, armor: 1, speed: 1, range: 1 },
+      costs: { dmg: 60, armor: 60, speed: 50, range: 70 } };
+  });
 }
 
 let player = {};
@@ -390,6 +394,9 @@ function makeGroundTexture(biome) {
 }
 
 function buildWorld(biome) {
+  const layouts = { meadow:{riverHalfW:46,bridgeY:H/2,bridgeHalfH:56}, desert:{riverHalfW:34,bridgeY:315,bridgeHalfH:72}, snow:{riverHalfW:58,bridgeY:650,bridgeHalfH:48}, volcano:{riverHalfW:68,bridgeY:470,bridgeHalfH:44}, autumn:{riverHalfW:40,bridgeY:255,bridgeHalfH:64} };
+  const layout = layouts[biome.id] || layouts.meadow;
+  RIVER_HALF_W = layout.riverHalfW; BRIDGE_Y = layout.bridgeY; BRIDGE_HALF_H = layout.bridgeHalfH;
   if (worldGroup) scene.remove(worldGroup);
   worldGroup = new THREE.Group();
   scene.background = new THREE.Color(biome.bg);
@@ -434,7 +441,7 @@ function buildWorld(biome) {
     new THREE.BoxGeometry(RIVER_HALF_W * 2 + 34, 4, BRIDGE_HALF_H * 2),
     new THREE.MeshStandardMaterial({ color: biome.bridge, roughness: 0.85 })
   );
-  bridgeDeck.position.set(0, 1.8, 0); bridgeDeck.receiveShadow = true; bridgeDeck.castShadow = true;
+  bridgeDeck.position.set(0, 1.8, to3DZ(BRIDGE_Y)); bridgeDeck.receiveShadow = true; bridgeDeck.castShadow = true;
   worldGroup.add(bridgeDeck);
 
   for (const side of [-1, 1]) {
@@ -442,7 +449,7 @@ function buildWorld(biome) {
       new THREE.BoxGeometry(RIVER_HALF_W * 2 + 34, 9, 5),
       new THREE.MeshStandardMaterial({ color: biome.rail, roughness: 0.9 })
     );
-    rail.position.set(0, 7, side * (BRIDGE_HALF_H - 2.5)); rail.castShadow = true;
+    rail.position.set(0, 7, to3DZ(BRIDGE_Y) + side * (BRIDGE_HALF_H - 2.5)); rail.castShadow = true;
     worldGroup.add(rail);
   }
 
@@ -826,6 +833,7 @@ window.addEventListener('resize', () => {
 // --- MENÜ & UPGRADES ---
 function startSelectedGame() {
   selectedPlayerColor = document.getElementById('player-color').value;
+  playerTeam = selectedPlayerColor;
   document.getElementById('start-screen').style.display = 'none';
   gameStarted = true;
   resetGame();
@@ -928,7 +936,7 @@ function applyWorldCollisions(entity, prevX, prevY, team) {
 function resetGame() {
   gameOver = false; isPaused = false;
   gold = 150; goldTimer = 0;
-  TEAM_HEX.blue = ({blue:0x2980b9,red:0xc0392b,purple:0x8e44ad,green:0x27ae60})[selectedPlayerColor];
+  playerTeam = selectedPlayerColor;
   for (const t of TEAMS) {
     eliminated[t] = false;
     document.getElementById(`lbl-${t}`).classList.remove('elim');
@@ -947,10 +955,9 @@ function resetGame() {
 
   createBases();
 
-  player = {
-    x: 145, y: 145, r: 12, hp: 260, maxHp: 260, angle: 0, speed: 2.9, atkCd: 0, atkAnim: 0,
-    team: 'blue', mesh: createCharacterMesh('blue', 'sword', true)
-  };
+  const homeBase = bases.find(b => b.team === playerTeam);
+  player = { x: homeBase.cx, y: homeBase.cy, r: 12, hp: 260, maxHp: 260, angle: 0, speed: 2.9, atkCd: 0, atkAnim: 0,
+    team: playerTeam, mesh: createCharacterMesh(playerTeam, 'sword', true) };
   camPan.x = to3DX(player.x) * 0.65;
   camPan.z = to3DZ(player.y) * 0.65;
 
@@ -958,10 +965,11 @@ function resetGame() {
   for (const f of flags) f.visual = createFlagMesh(f);
 
   units = [];
-  for (let i = 0; i < 6; i++) spawnUnit('blue',   i === 0 ? 'defender' : (i % 2 === 0 ? 'sword' : 'spear'), 180, 120 + i * 16);
-  for (let i = 0; i < 6; i++) spawnUnit('red',    i === 0 ? 'defender' : (i % 2 === 0 ? 'sword' : 'spear'), W - 180, 120 + i * 16);
-  for (let i = 0; i < 6; i++) spawnUnit('purple', i === 0 ? 'defender' : (i % 2 === 0 ? 'sword' : 'spear'), 180, H - 180 + i * 16);
-  for (let i = 0; i < 6; i++) spawnUnit('green',  i === 0 ? 'defender' : (i % 2 === 0 ? 'sword' : 'spear'), W - 180, H - 180 + i * 16);
+  for (const t of TEAMS) { const home = bases.find(b => b.team === t); for (let i = 0; i < 6; i++) {
+    const type = i === 0 ? 'defender' : (i % 2 === 0 ? 'sword' : 'spear');
+    const sx = home.cx + (home.gateSide === 'east' ? 35 : -35);
+    spawnUnit(t, type, sx + (Math.random() - 0.5) * 20, home.cy + (i - 2.5) * 14);
+  } }
 }
 
 function spawnUnit(team, type, x, y) {
@@ -981,12 +989,12 @@ function spawnUnit(team, type, x, y) {
 }
 
 function recruit(type) {
-  if (!gameStarted || gameOver || isPaused || eliminated.blue) return;
+  if (!gameStarted || gameOver || isPaused || eliminated[playerTeam]) return;
   const cost = type === 'spear' ? 30 : type === 'defender' ? 25 : 20;
-  if (gold >= cost && units.filter(u => u.team === 'blue').length < 24) {
+  if (gold >= cost && units.filter(u => u.team === playerTeam).length < 24) {
     gold -= cost;
-    const base = flags.find(f => f.owner === 'blue') || { x: 145, y: 145 };
-    spawnUnit('blue', type, base.x + (Math.random() - 0.5) * 26, base.y + (Math.random() - 0.5) * 26);
+    const base = flags.find(f => f.owner === playerTeam) || bases.find(b => b.team === playerTeam);
+    spawnUnit(playerTeam, type, (base.x ?? base.cx) + (Math.random() - 0.5) * 26, (base.y ?? base.cy) + (Math.random() - 0.5) * 26);
   }
 }
 
@@ -1000,7 +1008,7 @@ function setOrder(order) {
 function dist(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }
 
 function getTeamMults(team) {
-  const u = team === 'blue' ? upgrades : aiState[team].upgrades;
+  const u = team === playerTeam ? upgrades : aiState[team].upgrades;
   return {
     dmg: 1 + (u.dmg - 1) * 0.2,
     armor: Math.pow(0.85, u.armor - 1),
@@ -1017,29 +1025,35 @@ function updateAI(team) {
   const ownFlags = flags.filter(f => f.owner === team).length;
   st.timer++;
   if (st.timer >= 60) { st.timer = 0; st.gold += 5 + ownFlags * 12; }
-  st.orderTimer++;
-  if (st.orderTimer > 210) { st.orderTimer = 0; st.order = 'attack'; }
-
-  // KI kauft Upgrades
-  if (st.timer === 30) {
-    const keys = ['dmg', 'armor', 'speed', 'range'];
-    const pick = keys[Math.floor(Math.random() * keys.length)];
-    if (st.gold >= st.costs[pick] + 20) {
-      st.gold -= st.costs[pick];
-      st.upgrades[pick]++;
-      st.costs[pick] = Math.round(st.costs[pick] * 1.5);
-    }
+  st.styleTimer++; st.orderTimer++;
+  if (st.styleTimer > 900 + Math.random() * 600) {
+    const choices = AI_STYLES.filter(x => x !== st.style);
+    st.style = choices[Math.floor(Math.random() * choices.length)];
+    st.styleTimer = 0;
+    st.cap = st.style === 'aggressor' ? 26 : (st.style === 'guardian' ? 20 : 23);
+    st.order = st.style === 'guardian' ? 'shieldwall' : 'attack';
   }
-
-  // KI rekrutiert (inkl. Verteidiger)
+  if (st.orderTimer > 240) { st.orderTimer = 0; st.order = st.style === 'guardian' ? 'shieldwall' : 'attack'; }
+  if (st.timer === 30) {
+    const priorities = st.style === 'aggressor' ? ['dmg','speed','dmg','range']
+      : st.style === 'guardian' ? ['armor','armor','dmg','range']
+      : st.style === 'raider' ? ['speed','range','dmg','speed'] : ['range','speed','armor','dmg'];
+    const pick = priorities[Math.floor(Math.random() * priorities.length)];
+    if (st.gold >= st.costs[pick] + 20) { st.gold -= st.costs[pick]; st.upgrades[pick]++; st.costs[pick] = Math.round(st.costs[pick] * 1.5); }
+  }
   const count = units.filter(u => u.team === team).length;
-  if ((st.timer === 15 || (st.timer % 45 === 0)) && st.gold >= 20 && count < st.cap) {
+  const recruitEvery = st.style === 'aggressor' ? 32 : (st.style === 'guardian' ? 58 : 44);
+  if ((st.timer === 15 || st.timer % recruitEvery === 0) && st.gold >= 20 && count < st.cap) {
     const defCount = units.filter(u => u.team === team && u.type === 'defender').length;
-    const type = defCount < 2 ? 'defender' : (Math.random() < 0.5 && st.gold >= 30 ? 'spear' : 'sword');
+    let type = 'sword';
+    if (st.style === 'guardian' && defCount < 4) type = 'defender';
+    else if (st.style === 'expander' && st.gold >= 30) type = 'spear';
+    else if (st.style === 'raider') type = Math.random() < 0.65 ? 'spear' : 'sword';
+    else if (st.style === 'aggressor') type = Math.random() < 0.7 ? 'sword' : 'spear';
+    else if (defCount < 2) type = 'defender';
     const cost = type === 'spear' ? 30 : type === 'defender' ? 25 : 20;
     if (st.gold >= cost) {
-      st.gold -= cost;
-      const home = bases.find(b => b.team === team);
+      st.gold -= cost; const home = bases.find(b => b.team === team);
       const sx = home.cx + (home.gateSide === 'east' ? 45 : -45);
       spawnUnit(team, type, sx + (Math.random() - 0.5) * 22, home.cy + (Math.random() - 0.5) * 36);
     }
@@ -1049,7 +1063,7 @@ function updateAI(team) {
 function update() {
   if (!gameStarted || gameOver || isPaused) return;
 
-  const pMult = getTeamMults('blue');
+  const pMult = getTeamMults(playerTeam);
 
   for (const b of bases) {
     if (!eliminated[b.team] && b.gateHp < b.gateMaxHp) {
@@ -1067,18 +1081,18 @@ function update() {
     player.x += (dx / mag) * player.speed * pMult.speed * scale;
     player.y += (dy / mag) * player.speed * pMult.speed * scale;
     player.angle = Math.atan2(dy, dx);
-    applyWorldCollisions(player, prevX, prevY, 'blue');
+    applyWorldCollisions(player, prevX, prevY, playerTeam);
   }
 
   if (player.atkCd > 0) player.atkCd--;
   if (player.atkAnim > 0) player.atkAnim--;
   if (player.atkCd === 0) {
-    const target = units.find(u => u.team !== 'blue' && dist(player, u) < 40 * pMult.range);
+    const target = units.find(u => u.team !== playerTeam && dist(player, u) < 40 * pMult.range);
     if (target) {
       target.hp -= 24 * pMult.dmg * getTeamMults(target.team).armor;
       player.atkCd = 28; player.atkAnim = 10;
     } else {
-      const enemyGate = bases.find(b => b.team !== 'blue' && !b.gateDestroyed && Math.hypot(player.x - b.gateX, player.y - b.gateY) < 48);
+      const enemyGate = bases.find(b => b.team !== playerTeam && !b.gateDestroyed && Math.hypot(player.x - b.gateX, player.y - b.gateY) < 48);
       if (enemyGate) {
         enemyGate.gateHp -= 26 * pMult.dmg;
         if (enemyGate.gateHp <= 0) { enemyGate.gateHp = 0; enemyGate.gateDestroyed = true; }
@@ -1088,17 +1102,16 @@ function update() {
   }
 
   goldTimer++;
-  const blueFlags = flags.filter(f => f.owner === 'blue').length;
-  if (goldTimer >= 60 && !eliminated.blue) { goldTimer = 0; gold += 5 + blueFlags * 12; }
-
-  updateAI('red'); updateAI('purple'); updateAI('green');
+  const playerFlags = flags.filter(f => f.owner === playerTeam).length;
+  if (goldTimer >= 60 && !eliminated[playerTeam]) { goldTimer = 0; gold += 5 + playerFlags * 12; }
+  for (const t of TEAMS) if (t !== playerTeam) updateAI(t);
 
   let blueIdx = 0;
   for (const u of units) {
     if (u.atkCd > 0) u.atkCd--;
     if (u.atkAnim > 0) u.atkAnim--;
 
-    const isBlue = u.team === 'blue';
+    const isBlue = u.team === playerTeam;
     const mult = getTeamMults(u.team);
     const uRange = u.range * mult.range;
 
@@ -1109,7 +1122,7 @@ function update() {
         if (d < bestD) { bestD = d; closest = o; }
       }
     }
-    if (!isBlue && !eliminated.blue && dist(u, player) < bestD) { bestD = dist(u, player); closest = player; }
+    if (!isBlue && !eliminated[playerTeam] && dist(u, player) < bestD) { bestD = dist(u, player); closest = player; }
 
     let rawTx = u.x, rawTy = u.y;
     let fighting = false;
@@ -1137,12 +1150,20 @@ function update() {
         rawTx = closest.x; rawTy = closest.y;
         if (bestD <= uRange) fighting = true;
       } else {
-        const candidates = flags.filter(f => f.owner !== u.team).sort((a,b) => {
-          const av = (a.owner === 'neutral' ? -260 : 0) + dist(u,a);
-          const bv = (b.owner === 'neutral' ? -260 : 0) + dist(u,b); return av-bv;
-        });
-        const tf = candidates[0] || flags.find(f => f.owner !== u.team);
-        if (tf) { rawTx = tf.x; rawTy = tf.y; }
+        const st = !isBlue ? aiState[u.team] : null;
+        const candidates = flags.filter(f => f.owner !== u.team);
+        const score = f => {
+          const d = dist(u, f);
+          if (!st) return d + (f.owner === 'neutral' ? -260 : 0);
+          if (st.style === 'aggressor') return d + (f.owner === playerTeam ? -420 : f.owner === 'neutral' ? -100 : 80);
+          if (st.style === 'expander') return d + (f.owner === 'neutral' ? -420 : 40);
+          if (st.style === 'guardian') return d + (f.owner === 'neutral' ? -180 : 30);
+          return d + (f.owner === playerTeam ? -500 : f.owner === 'neutral' ? -80 : 60);
+        };
+        const tf = candidates.sort((a,b) => score(a)-score(b))[0];
+        const home = st && bases.find(b => b.team === u.team);
+        if (st && st.style === 'guardian' && Math.hypot(u.x-home.cx, u.y-home.cy) > 250) { rawTx = home.cx; rawTy = home.cy; }
+        else if (tf) { rawTx = tf.x; rawTy = tf.y; }
       }
     }
 
@@ -1155,7 +1176,7 @@ function update() {
       u.angle = Math.atan2(closest.y - u.y, closest.x - u.x);
       if (u.atkCd === 0) {
         let dmg = u.dmg * mult.dmg * getTeamMults(closest.team).armor;
-        if ((closest.team === 'blue' && playerOrder === 'shieldwall') || closest.type === 'defender') dmg *= 0.5;
+        if ((closest.team === playerTeam && playerOrder === 'shieldwall') || closest.type === 'defender') dmg *= 0.5;
         closest.hp -= dmg;
         u.atkCd = u.type === 'spear' ? 46 : 36; u.atkAnim = 10;
       }
@@ -1192,15 +1213,15 @@ function update() {
 
   units = units.filter(u => { if (u.hp <= 0) { scene.remove(u.mesh); return false; } return true; });
 
-  if (player.hp <= 0 && !eliminated.blue) {
+  if (player.hp <= 0 && !eliminated[playerTeam]) {
     player.hp = player.maxHp;
-    const base = flags.find(f => f.owner === 'blue') || { x: 145, y: 145 };
+    const base = flags.find(f => f.owner === playerTeam) || bases.find(b => b.team === playerTeam);
     player.x = base.x; player.y = base.y;
     gold = Math.max(0, gold - 25);
   }
 
   for (const f of flags) {
-    const counts = { blue: (!eliminated.blue && dist(player, f) < f.r) ? 2 : 0, red: 0, purple: 0, green: 0 };
+    const counts = Object.fromEntries(TEAMS.map(t => [t, t === playerTeam && !eliminated[playerTeam] && dist(player, f) < f.r ? 2 : 0]));
     for (const u of units) if (dist(u, f) < f.r) counts[u.team]++;
     let topTeam = null, topVal = 0;
     for (const t of TEAMS) if (counts[t] > topVal) { topVal = counts[t]; topTeam = t; }
@@ -1227,23 +1248,24 @@ function update() {
   }
 
   document.getElementById('gold').textContent = Math.floor(gold);
-  document.getElementById('squad').textContent = units.filter(u => u.team === 'blue').length;
+  document.getElementById('squad').textContent = units.filter(u => u.team === playerTeam).length;
   document.getElementById('blueFlags').textContent = counts.blue;
   document.getElementById('redFlags').textContent = counts.red;
   document.getElementById('purpleFlags').textContent = counts.purple;
   document.getElementById('greenFlags').textContent = counts.green;
 
-  if (counts.blue === flags.length || (eliminated.red && eliminated.purple && eliminated.green)) {
+  const allOpponentsEliminated = TEAMS.filter(t => t !== playerTeam).every(t => eliminated[t]);
+  if (counts[playerTeam] === flags.length || allOpponentsEliminated) {
     gameOver = true;
     document.getElementById('endTitle').textContent = 'SIEG!';
-    document.getElementById('endTitle').style.color = '#5dade2';
+    document.getElementById('endTitle').style.color = `#${TEAM_HEX[playerTeam].toString(16).padStart(6,'0')}`;
     document.getElementById('endSub').textContent = 'Alle drei Gegner-Fraktionen wurden eliminiert.';
     document.getElementById('overlay').style.display = 'flex';
-  } else if (eliminated.blue) {
+  } else if (eliminated[playerTeam]) {
     gameOver = true;
     document.getElementById('endTitle').textContent = 'NIEDERLAGE!';
     document.getElementById('endTitle').style.color = '#ff6b5b';
-    document.getElementById('endSub').textContent = 'Alle blauen Flaggen sind verloren – du bist ausgeschieden.';
+    document.getElementById('endSub').textContent = 'Deine Fraktion hat alle Flaggen verloren – du bist ausgeschieden.';
     document.getElementById('overlay').style.display = 'flex';
   }
 }
@@ -1308,8 +1330,8 @@ function sync3D() {
     u.mesh.userData.setLOD(camDist > 520);
     if (onScreen && !u.mesh.userData.lowDetail) {
       const isWall = u.type === 'defender' ||
-        (u.team === 'blue' && playerOrder === 'shieldwall') ||
-        (u.team !== 'blue' && aiState[u.team].order === 'shieldwall');
+        (u.team === playerTeam && playerOrder === 'shieldwall') ||
+        (u.team !== playerTeam && aiState[u.team].order === 'shieldwall');
       if (u._isWall !== isWall) {
         u.mesh.userData.shieldMat.color.setHex(isWall ? 0xf5c542 : TEAM_HEX[u.team]);
         u._isWall = isWall;
