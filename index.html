@@ -487,15 +487,18 @@ function buildWorld(biome) {
   if (biome.id === 'mountain') {
     const rockMat = new THREE.MeshStandardMaterial({ color: 0x555e61, roughness: 1 });
     const snowMat = new THREE.MeshStandardMaterial({ color: 0xb9c4c7, roughness: .95 });
+    // Niedrige Bergkämme an den Kartenrändern. Die vier Burgplateaus,
+    // Tore, Startpunkte und Flaggen bleiben ausdrücklich frei und sichtbar.
     const ridges = [
-      [-470,-300,310,210], [470,-300,310,210], [-470,300,310,210], [470,300,310,210]
+      [-625, 0, 105, 230], [625, 0, 105, 230],
+      [0, -435, 220, 82], [0, 435, 220, 82]
     ];
     for (const [x,z,w,d] of ridges) {
       const ridge = new THREE.Mesh(new THREE.ConeGeometry(1,1,7), rockMat);
-      ridge.scale.set(w, 170, d); ridge.position.set(x, 65, z); ridge.rotation.y = Math.PI/7;
+      ridge.scale.set(w, 92, d); ridge.position.set(x, 30, z); ridge.rotation.y = Math.PI/7;
       ridge.castShadow = true; ridge.receiveShadow = true; worldGroup.add(ridge);
       const cap = new THREE.Mesh(new THREE.ConeGeometry(1,1,7), snowMat);
-      cap.scale.set(w*.42, 42, d*.42); cap.position.set(x-18, 154, z-10); cap.rotation.y=Math.PI/7;
+      cap.scale.set(w*.38, 22, d*.38); cap.position.set(x-8, 78, z-5); cap.rotation.y=Math.PI/7;
       worldGroup.add(cap);
     }
     // Breite, flache Serpentinen-Straßen (rein visuell, ohne unsichtbare Hindernisse).
