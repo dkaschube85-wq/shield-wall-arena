@@ -1309,6 +1309,11 @@ function update() {
   for (const t of TEAMS) {
     counts[t] = flags.filter(f => f.owner === t).length;
     const livingUnits = units.filter(u => u.team === t).length;
+    if (livingUnits === 0 && !eliminated[t]) {
+      eliminated[t] = true;
+      noFlagFrames[t] = NO_FLAG_GRACE;
+      document.getElementById(`lbl-${t}`).classList.add('elim');
+    }
     if (counts[t] === 0 && !eliminated[t]) {
       if (livingUnits === 0) noFlagFrames[t] = NO_FLAG_GRACE;
       else noFlagFrames[t]++;
@@ -1316,9 +1321,8 @@ function update() {
         eliminated[t] = true;
         document.getElementById(`lbl-${t}`).classList.add('elim');
       }
-    } else if (counts[t] > 0) {
+    } else if (counts[t] > 0 && !eliminated[t]) {
       noFlagFrames[t] = 0;
-      if (eliminated[t]) { eliminated[t] = false; document.getElementById(`lbl-${t}`).classList.remove('elim'); }
     }
   }
 
