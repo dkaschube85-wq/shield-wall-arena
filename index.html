@@ -166,7 +166,7 @@
 
   <div class="touch-group">
     <div class="btn" id="btn-q">Angriff</div>
-    <div class="btn" id="btn-spear" style="opacity:.58">Speerwurf 3:00</div>
+    <div class="btn" id="btn-guard">Wächter: In der Burg</div>
     <div class="btn active" id="btn-e">Schildwall</div>
     <div class="btn" id="btn-cam">Kam: Frei</div>
     <div class="btn btn-upgrade" id="btn-pause">Pause / Upgrades</div>
@@ -292,8 +292,7 @@ let isPaused = false;
 let gold = 150;
 let goldTimer = 0;
 let gameElapsedFrames = 0;
-let spearCooldown = 0;
-let spearProjectiles = [];
+let playerGuardDeployed = false;
 const noFlagFrames = { blue: 0, red: 0, purple: 0, green: 0 };
 const NO_FLAG_GRACE = 90 * 60;
 
@@ -814,7 +813,6 @@ window.addEventListener('keydown', e => {
   if (k === '1') recruit('sword');
   if (k === '2') recruit('spear');
   if (k === '3') recruit('defender');
-  if (k === 'f') commandSpearVolley();
   if (k === 'p') togglePause(!isPaused);
 });
 window.addEventListener('keyup', e => { const k = e.key.toLowerCase(); if (k in keyInput) keyInput[k] = false; });
@@ -828,7 +826,12 @@ bindBtn('btn-q', () => setOrder('attack'));
 bindBtn('btn-e', () => setOrder('shieldwall'));
 bindBtn('btn-cam', () => toggleCameraMode());
 bindBtn('btn-pause', () => togglePause(!isPaused));
-bindBtn('btn-spear', () => commandSpearVolley());
+bindBtn('btn-guard', () => {
+  playerGuardDeployed = !playerGuardDeployed;
+  const b = document.getElementById('btn-guard');
+  b.textContent = playerGuardDeployed ? 'Wächter: Vor dem Tor' : 'Wächter: In der Burg';
+  b.classList.toggle('active', playerGuardDeployed);
+});
 bindBtn('btn-1', () => recruit('sword'));
 bindBtn('btn-2', () => recruit('spear'));
 bindBtn('btn-3', () => recruit('defender'));
@@ -981,9 +984,9 @@ function applyWorldCollisions(entity, prevX, prevY, team) {
 // --- SPIELLOGIK ---
 function resetGame() {
   gameOver = false; isPaused = false;
-  gold = 150; goldTimer = 0; gameElapsedFrames = 0; spearCooldown = 0;
+  gold = 150; goldTimer = 0; gameElapsedFrames = 0; playerGuardDeployed = false;
+  document.getElementById('btn-guard').textContent = 'Wächter: In der Burg';
   for (const t of TEAMS) noFlagFrames[t] = 0;
-  for (const p of spearProjectiles) scene.remove(p.mesh); spearProjectiles = [];
   playerTeam = selectedPlayerColor;
   for (const t of TEAMS) {
     eliminated[t] = false;
@@ -1045,11 +1048,12 @@ function spawnUnit(team, type, x, y) {
 
 function recruit(type) {
   if (!gameStarted || gameOver || isPaused || eliminated[playerTeam]) return;
+  const base = flags.find(f => f.owner === playerTeam);
+  if (!base) { document.getElementById('status').textContent = 'Keine Fahne – erst zurückerobern!'; return; }
   const cost = type === 'spear' ? 30 : type === 'defender' ? 25 : 20;
   if (gold >= cost && units.filter(u => u.team === playerTeam).length < 24) {
     gold -= cost;
-    const base = flags.find(f => f.owner === playerTeam) || bases.find(b => b.team === playerTeam);
-    spawnUnit(playerTeam, type, (base.x ?? base.cx) + (Math.random() - 0.5) * 26, (base.y ?? base.cy) + (Math.random() - 0.5) * 26);
+    spawnUnit(playerTeam, type, base.x + (Math.random() - 0.5) * 26, base.y + (Math.random() - 0.5) * 26);
   }
 }
 
@@ -1115,21 +1119,6 @@ function updateAI(team) {
   }
 }
 
-function commandSpearVolley() {
-  if (!gameStarted || gameOver || isPaused || gameElapsedFrames < 180*60 || spearCooldown > 0) return;
-  const throwers = units.filter(u => u.team === playerTeam && u.type === 'spear');
-  if (!throwers.length) { document.getElementById('status').textContent = 'Keine Speerkämpfer!'; return; }
-  for (const u of throwers) {
-    const target = units.filter(v => v.team !== playerTeam).sort((a,b)=>dist(u,a)-dist(u,b))[0];
-    if (!target || dist(u,target) > 360) continue;
-    const d = Math.max(1,dist(u,target));
-    const mesh = new THREE.Mesh(new THREE.CylinderGeometry(1.1,1.1,22,6), new THREE.MeshStandardMaterial({color:0x9b7549,roughness:.8}));
-    mesh.rotation.z = Math.PI/2; mesh.position.set(to3DX(u.x),18,to3DZ(u.y)); scene.add(mesh);
-    spearProjectiles.push({x:u.x,y:u.y,vx:(target.x-u.x)/d*7,vy:(target.y-u.y)/d*7,life:55,mesh,dead:false});
-  }
-  spearCooldown = 8*60;
-}
-
 function update() {
   if (!gameStarted || gameOver || isPaused) return;
 
@@ -1174,24 +1163,6 @@ function update() {
   gameElapsedFrames++;
   if (spearCooldown > 0) spearCooldown--;
   const spearBtn = document.getElementById('btn-spear');
-  if (gameElapsedFrames >= 180*60) {
-    spearBtn.style.opacity = spearCooldown > 0 ? '.72' : '1';
-    spearBtn.textContent = spearCooldown > 0 ? 'Speerwurf ' + Math.ceil(spearCooldown/60) + 's' : 'Speerwurf';
-  } else {
-    const left = Math.ceil((180*60-gameElapsedFrames)/60);
-    spearBtn.textContent = 'Speerwurf ' + Math.floor(left/60) + ':' + String(left%60).padStart(2,'0');
-    spearBtn.style.opacity = '.58';
-  }
-  // Flugbahnen aktualisieren und Treffer auf gegnerische Einheiten auswerten.
-  for (const p of spearProjectiles) {
-    p.x += p.vx; p.y += p.vy; p.life--;
-    const hit = units.find(v => v.team !== playerTeam && Math.hypot(v.x-p.x,v.y-p.y) < 15);
-    if (hit) { hit.hp -= 34 * getTeamMults(playerTeam).dmg * getTeamMults(hit.team).armor; p.life = 0; }
-    if (p.life <= 0) { scene.remove(p.mesh); p.dead = true; }
-    else p.mesh.position.set(to3DX(p.x), 18, to3DZ(p.y));
-  }
-  spearProjectiles = spearProjectiles.filter(p => !p.dead);
-
   goldTimer++;
   const playerFlags = flags.filter(f => f.owner === playerTeam).length;
   if (goldTimer >= 60 && !eliminated[playerTeam]) { goldTimer = 0; gold += 5 + playerFlags * 12; }
@@ -1221,16 +1192,17 @@ function update() {
 
     if (u.type === 'defender') {
       const home = bases.find(b => b.team === u.team);
-      const guardRadius = BASE_HALF + 58;
+      const playerDeployed = u.team === playerTeam && playerGuardDeployed;
+      const guardRadius = BASE_HALF + (playerDeployed ? 175 : 58);
       const enemyNearBase = closest && bestD < 175 && Math.hypot(closest.x-home.cx, closest.y-home.cy) < guardRadius;
       if (enemyNearBase) {
         rawTx = closest.x; rawTy = closest.y;
         if (bestD <= uRange) fighting = true;
       } else {
-        // Wächter bleiben in der Burg oder im kurzen Vorfeld direkt am Tor.
         const dxHome = u.x-home.cx, dyHome = u.y-home.cy;
-        if (Math.hypot(dxHome,dyHome) > BASE_HALF + 24) { rawTx = home.gateOutX; rawTy = home.gateY; }
-        else { rawTx = home.cx + (home.gateSide === 'east' ? BASE_HALF-28 : -BASE_HALF+28); rawTy = home.gateY; }
+        const targetRadius = playerDeployed ? BASE_HALF + 95 : BASE_HALF - 28;
+        if (Math.hypot(dxHome,dyHome) > targetRadius) { rawTx = home.gateOutX + (playerDeployed ? (home.gateSide === 'east' ? 65 : -65) : 0); rawTy = home.gateY; }
+        else { rawTx = home.cx + (home.gateSide === 'east' ? targetRadius : -targetRadius); rawTy = home.gateY; }
       }
     } else if (isBlue && playerOrder === 'shieldwall') {
       const cols = 5;
@@ -1336,8 +1308,10 @@ function update() {
   const counts = {};
   for (const t of TEAMS) {
     counts[t] = flags.filter(f => f.owner === t).length;
+    const livingUnits = units.filter(u => u.team === t).length;
     if (counts[t] === 0 && !eliminated[t]) {
-      noFlagFrames[t]++;
+      if (livingUnits === 0) noFlagFrames[t] = NO_FLAG_GRACE;
+      else noFlagFrames[t]++;
       if (noFlagFrames[t] >= NO_FLAG_GRACE) {
         eliminated[t] = true;
         document.getElementById(`lbl-${t}`).classList.add('elim');
@@ -1362,11 +1336,12 @@ function update() {
     document.getElementById('endTitle').style.color = `#${TEAM_HEX[playerTeam].toString(16).padStart(6,'0')}`;
     document.getElementById('endSub').textContent = 'Alle drei Gegner-Fraktionen wurden eliminiert.';
     document.getElementById('overlay').style.display = 'flex';
-  } else if (eliminated[playerTeam]) {
+  } else if (eliminated[playerTeam] || (counts[playerTeam] === 0 && units.every(u => u.team !== playerTeam))) {
+    eliminated[playerTeam] = true;
     gameOver = true;
     document.getElementById('endTitle').textContent = 'NIEDERLAGE!';
     document.getElementById('endTitle').style.color = '#ff6b5b';
-    document.getElementById('endSub').textContent = '90 Sekunden ohne eigene Flagge sind abgelaufen.';
+    document.getElementById('endSub').textContent = units.every(u => u.team !== playerTeam) ? 'Deine letzte Einheit wurde besiegt.' : '90 Sekunden ohne eigene Flagge sind abgelaufen.';
     document.getElementById('overlay').style.display = 'flex';
   }
 }
