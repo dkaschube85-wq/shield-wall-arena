@@ -1306,20 +1306,22 @@ function update() {
   for (const t of TEAMS) {
     counts[t] = flags.filter(f => f.owner === t).length;
     const livingUnits = units.filter(u => u.team === t).length;
-    if (livingUnits === 0 && !eliminated[t]) {
-      eliminated[t] = true;
-      noFlagFrames[t] = NO_FLAG_GRACE;
-      document.getElementById(`lbl-${t}`).classList.add('elim');
-    }
-    if (counts[t] === 0 && !eliminated[t]) {
-      if (livingUnits === 0) noFlagFrames[t] = NO_FLAG_GRACE;
-      else noFlagFrames[t]++;
+    if (counts[t] > 0) {
+      // Mit mindestens einer eigenen Fahne bleibt die Fraktion im Spiel,
+      // auch wenn gerade keine Soldaten leben: Rekrutierung bleibt möglich.
+      noFlagFrames[t] = 0;
+    } else if (livingUnits > 0 && !eliminated[t]) {
+      // Ohne Fahne, aber mit Soldaten: 90 Sekunden für die Rückeroberung.
+      noFlagFrames[t]++;
       if (noFlagFrames[t] >= NO_FLAG_GRACE) {
         eliminated[t] = true;
         document.getElementById(`lbl-${t}`).classList.add('elim');
       }
-    } else if (counts[t] > 0 && !eliminated[t]) {
-      noFlagFrames[t] = 0;
+    } else if (livingUnits === 0 && !eliminated[t]) {
+      // Keine Fahne und keine lebenden Soldaten: sofort ausgeschieden.
+      eliminated[t] = true;
+      noFlagFrames[t] = NO_FLAG_GRACE;
+      document.getElementById(`lbl-${t}`).classList.add('elim');
     }
   }
 
@@ -1337,7 +1339,7 @@ function update() {
     document.getElementById('endTitle').style.color = `#${TEAM_HEX[playerTeam].toString(16).padStart(6,'0')}`;
     document.getElementById('endSub').textContent = 'Alle drei Gegner-Fraktionen wurden eliminiert.';
     document.getElementById('overlay').style.display = 'flex';
-  } else if (eliminated[playerTeam] || (counts[playerTeam] === 0 && units.every(u => u.team !== playerTeam))) {
+  } else if (eliminated[playerTeam]) {
     eliminated[playerTeam] = true;
     gameOver = true;
     document.getElementById('endTitle').textContent = 'NIEDERLAGE!';
