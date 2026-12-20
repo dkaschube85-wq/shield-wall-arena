@@ -829,7 +829,8 @@ bindBtn('btn-pause', () => togglePause(!isPaused));
 bindBtn('btn-guard', () => {
   playerGuardDeployed = !playerGuardDeployed;
   const b = document.getElementById('btn-guard');
-  b.textContent = playerGuardDeployed ? 'Wächter: Vor dem Tor' : 'Wächter: In der Burg';
+  // Beschriftung zeigt immer die nächste Aktion, nicht den aktuellen Zustand.
+  b.textContent = playerGuardDeployed ? 'Wächter zurückrufen' : 'Wächter rausschicken';
   b.classList.toggle('active', playerGuardDeployed);
 });
 bindBtn('btn-1', () => recruit('sword'));
@@ -985,7 +986,7 @@ function applyWorldCollisions(entity, prevX, prevY, team) {
 function resetGame() {
   gameOver = false; isPaused = false;
   gold = 150; goldTimer = 0; gameElapsedFrames = 0; playerGuardDeployed = false;
-  document.getElementById('btn-guard').textContent = 'Wächter: In der Burg';
+  document.getElementById('btn-guard').textContent = 'Wächter rausschicken';
   for (const t of TEAMS) noFlagFrames[t] = 0;
   playerTeam = selectedPlayerColor;
   for (const t of TEAMS) {
@@ -1187,7 +1188,7 @@ function update() {
     let fighting = false;
     let gateTarget = null;
 
-    if (u.type === 'defender') {
+    if (u.type === 'defender' && !(u.team === playerTeam && playerGuardDeployed)) {
       const home = bases.find(b => b.team === u.team);
       const playerDeployed = u.team === playerTeam && playerGuardDeployed;
       const guardRadius = BASE_HALF + (playerDeployed ? 175 : 58);
@@ -1201,7 +1202,7 @@ function update() {
         if (Math.hypot(dxHome,dyHome) > targetRadius) { rawTx = home.gateOutX + (playerDeployed ? (home.gateSide === 'east' ? 65 : -65) : 0); rawTy = home.gateY; }
         else { rawTx = home.cx + (home.gateSide === 'east' ? targetRadius : -targetRadius); rawTy = home.gateY; }
       }
-    } else if (isBlue && playerOrder === 'shieldwall') {
+    } else if (isBlue && playerOrder === 'shieldwall' && !(u.type === 'defender' && playerGuardDeployed)) {
       const cols = 5;
       const row = Math.floor(blueIdx / cols);
       const col = (blueIdx % cols) - (cols - 1) / 2;
