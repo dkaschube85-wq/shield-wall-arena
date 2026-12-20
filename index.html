@@ -166,6 +166,7 @@
 
   <div class="touch-group">
     <div class="btn" id="btn-q">Angriff</div>
+    <div class="btn" id="btn-spear" style="opacity:.58">Speerwurf 3:00</div>
     <div class="btn active" id="btn-e">Schildwall</div>
     <div class="btn" id="btn-cam">Kam: Frei</div>
     <div class="btn btn-upgrade" id="btn-pause">Pause / Upgrades</div>
@@ -246,6 +247,13 @@ const BIOMES = [
     water: 0x2b6b84, bank: 0x6e5437, road: 0x69553b, bridge: 0x5c3e24, rail: 0x3d2817,
     wall: 0x5e5346, fence: 0x5c3e24, trunk: 0x4f331d, crown: 0xb85c24,
     swatch: 'linear-gradient(135deg,#8f7236 55%,#b85c24 100%)'
+  },
+  {
+    id: 'mountain', name: 'Bergwelt', desc: 'Burgen, Serpentinen &amp; Tal',
+    bg: 0x26313b, fog: 0x35414a, groundBase: '#68736c', groundVar: ['#77847b','#59655e','#89918a'],
+    water: 0x315d70, bank: 0x77766d, road: 0x8c8170, bridge: 0x62584d, rail: 0x403a34,
+    wall: 0x696b68, fence: 0x514b43, trunk: 0x4a4034, crown: 0x465b4a,
+    swatch: 'linear-gradient(135deg,#68736c 45%,#354b5b 100%)'
   }
 ];
 
@@ -283,6 +291,11 @@ let gameOver = false;
 let isPaused = false;
 let gold = 150;
 let goldTimer = 0;
+let gameElapsedFrames = 0;
+let spearCooldown = 0;
+let spearProjectiles = [];
+const noFlagFrames = { blue: 0, red: 0, purple: 0, green: 0 };
+const NO_FLAG_GRACE = 90 * 60;
 
 const eliminated = { blue: false, red: false, purple: false, green: false };
 const upgrades = { dmg: 1, armor: 1, speed: 1, range: 1 };
@@ -394,7 +407,7 @@ function makeGroundTexture(biome) {
 }
 
 function buildWorld(biome) {
-  const layouts = { meadow:{riverHalfW:46,bridgeY:H/2,bridgeHalfH:56}, desert:{riverHalfW:34,bridgeY:315,bridgeHalfH:72}, snow:{riverHalfW:58,bridgeY:650,bridgeHalfH:48}, volcano:{riverHalfW:68,bridgeY:470,bridgeHalfH:44}, autumn:{riverHalfW:40,bridgeY:255,bridgeHalfH:64} };
+  const layouts = { meadow:{riverHalfW:46,bridgeY:H/2,bridgeHalfH:56}, desert:{riverHalfW:34,bridgeY:315,bridgeHalfH:72}, snow:{riverHalfW:58,bridgeY:650,bridgeHalfH:48}, volcano:{riverHalfW:68,bridgeY:470,bridgeHalfH:44}, autumn:{riverHalfW:40,bridgeY:255,bridgeHalfH:64}, mountain:{riverHalfW:24,bridgeY:H/2,bridgeHalfH:100} };
   const layout = layouts[biome.id] || layouts.meadow;
   RIVER_HALF_W = layout.riverHalfW; BRIDGE_Y = layout.bridgeY; BRIDGE_HALF_H = layout.bridgeHalfH;
   if (worldGroup) scene.remove(worldGroup);
@@ -468,6 +481,29 @@ function buildWorld(biome) {
   createRoad(flagCoords[1].x, flagCoords[1].y, flagCoords[5].x, flagCoords[5].y);
   createRoad(flagCoords[3].x, flagCoords[3].y, flagCoords[5].x, flagCoords[5].y);
   createRoad(flagCoords[4].x, flagCoords[4].y, flagCoords[5].x, flagCoords[5].y);
+
+  // Bergwelt: markante Felsmassive an den vier Hochebenen; breite Serpentinen
+  // führen optisch aus den Burgbereichen in das offene Tal mit den Flaggen.
+  if (biome.id === 'mountain') {
+    const rockMat = new THREE.MeshStandardMaterial({ color: 0x555e61, roughness: 1 });
+    const snowMat = new THREE.MeshStandardMaterial({ color: 0xb9c4c7, roughness: .95 });
+    const ridges = [
+      [-470,-300,310,210], [470,-300,310,210], [-470,300,310,210], [470,300,310,210]
+    ];
+    for (const [x,z,w,d] of ridges) {
+      const ridge = new THREE.Mesh(new THREE.ConeGeometry(1,1,7), rockMat);
+      ridge.scale.set(w, 170, d); ridge.position.set(x, 65, z); ridge.rotation.y = Math.PI/7;
+      ridge.castShadow = true; ridge.receiveShadow = true; worldGroup.add(ridge);
+      const cap = new THREE.Mesh(new THREE.ConeGeometry(1,1,7), snowMat);
+      cap.scale.set(w*.42, 42, d*.42); cap.position.set(x-18, 154, z-10); cap.rotation.y=Math.PI/7;
+      worldGroup.add(cap);
+    }
+    // Breite, flache Serpentinen-Straßen (rein visuell, ohne unsichtbare Hindernisse).
+    createRoad(145,145,300,250); createRoad(300,250,390,390);
+    createRoad(W-145,145,W-300,250); createRoad(W-300,250,W-390,390);
+    createRoad(145,H-145,300,H-250); createRoad(300,H-250,390,H-390);
+    createRoad(W-145,H-145,W-300,H-250); createRoad(W-300,H-250,W-390,H-390);
+  }
 
   const landmarkSets = { meadow:[[380,120],[380,H-120],[W-380,120],[W-380,H-120],[540,210],[540,H-210],[W-540,210],[W-540,H-210]], desert:[[300,310],[300,H-310],[W-300,310],[W-300,H-310],[560,130],[560,H-130],[W-560,130],[W-560,H-130]], snow:[[270,250],[270,H-250],[W-270,250],[W-270,H-250],[500,350],[500,H-350],[W-500,350],[W-500,H-350]], volcano:[[420,250],[420,H-250],[W-420,250],[W-420,H-250],[620,150],[620,H-150],[W-620,150],[W-620,H-150]], autumn:[[330,190],[330,H-190],[W-330,190],[W-330,H-190],[590,300],[590,H-300],[W-590,300],[W-590,H-300]] };
   for (const [tx, ty] of (landmarkSets[biome.id] || landmarkSets.meadow)) {
@@ -770,6 +806,7 @@ window.addEventListener('keydown', e => {
   if (k === '1') recruit('sword');
   if (k === '2') recruit('spear');
   if (k === '3') recruit('defender');
+  if (k === 'f') commandSpearVolley();
   if (k === 'p') togglePause(!isPaused);
 });
 window.addEventListener('keyup', e => { const k = e.key.toLowerCase(); if (k in keyInput) keyInput[k] = false; });
@@ -783,6 +820,7 @@ bindBtn('btn-q', () => setOrder('attack'));
 bindBtn('btn-e', () => setOrder('shieldwall'));
 bindBtn('btn-cam', () => toggleCameraMode());
 bindBtn('btn-pause', () => togglePause(!isPaused));
+bindBtn('btn-spear', () => commandSpearVolley());
 bindBtn('btn-1', () => recruit('sword'));
 bindBtn('btn-2', () => recruit('spear'));
 bindBtn('btn-3', () => recruit('defender'));
@@ -935,7 +973,9 @@ function applyWorldCollisions(entity, prevX, prevY, team) {
 // --- SPIELLOGIK ---
 function resetGame() {
   gameOver = false; isPaused = false;
-  gold = 150; goldTimer = 0;
+  gold = 150; goldTimer = 0; gameElapsedFrames = 0; spearCooldown = 0;
+  for (const t of TEAMS) noFlagFrames[t] = 0;
+  for (const p of spearProjectiles) scene.remove(p.mesh); spearProjectiles = [];
   playerTeam = selectedPlayerColor;
   for (const t of TEAMS) {
     eliminated[t] = false;
@@ -1067,6 +1107,21 @@ function updateAI(team) {
   }
 }
 
+function commandSpearVolley() {
+  if (!gameStarted || gameOver || isPaused || gameElapsedFrames < 180*60 || spearCooldown > 0) return;
+  const throwers = units.filter(u => u.team === playerTeam && u.type === 'spear');
+  if (!throwers.length) { document.getElementById('status').textContent = 'Keine Speerkämpfer!'; return; }
+  for (const u of throwers) {
+    const target = units.filter(v => v.team !== playerTeam).sort((a,b)=>dist(u,a)-dist(u,b))[0];
+    if (!target || dist(u,target) > 360) continue;
+    const d = Math.max(1,dist(u,target));
+    const mesh = new THREE.Mesh(new THREE.CylinderGeometry(1.1,1.1,22,6), new THREE.MeshStandardMaterial({color:0x9b7549,roughness:.8}));
+    mesh.rotation.z = Math.PI/2; mesh.position.set(to3DX(u.x),18,to3DZ(u.y)); scene.add(mesh);
+    spearProjectiles.push({x:u.x,y:u.y,vx:(target.x-u.x)/d*7,vy:(target.y-u.y)/d*7,life:55,mesh,dead:false});
+  }
+  spearCooldown = 8*60;
+}
+
 function update() {
   if (!gameStarted || gameOver || isPaused) return;
 
@@ -1108,6 +1163,27 @@ function update() {
     }
   }
 
+  gameElapsedFrames++;
+  if (spearCooldown > 0) spearCooldown--;
+  const spearBtn = document.getElementById('btn-spear');
+  if (gameElapsedFrames >= 180*60) {
+    spearBtn.style.opacity = spearCooldown > 0 ? '.72' : '1';
+    spearBtn.textContent = spearCooldown > 0 ? 'Speerwurf ' + Math.ceil(spearCooldown/60) + 's' : 'Speerwurf';
+  } else {
+    const left = Math.ceil((180*60-gameElapsedFrames)/60);
+    spearBtn.textContent = 'Speerwurf ' + Math.floor(left/60) + ':' + String(left%60).padStart(2,'0');
+    spearBtn.style.opacity = '.58';
+  }
+  // Flugbahnen aktualisieren und Treffer auf gegnerische Einheiten auswerten.
+  for (const p of spearProjectiles) {
+    p.x += p.vx; p.y += p.vy; p.life--;
+    const hit = units.find(v => v.team !== playerTeam && Math.hypot(v.x-p.x,v.y-p.y) < 15);
+    if (hit) { hit.hp -= 34 * getTeamMults(playerTeam).dmg * getTeamMults(hit.team).armor; p.life = 0; }
+    if (p.life <= 0) { scene.remove(p.mesh); p.dead = true; }
+    else p.mesh.position.set(to3DX(p.x), 18, to3DZ(p.y));
+  }
+  spearProjectiles = spearProjectiles.filter(p => !p.dead);
+
   goldTimer++;
   const playerFlags = flags.filter(f => f.owner === playerTeam).length;
   if (goldTimer >= 60 && !eliminated[playerTeam]) { goldTimer = 0; gold += 5 + playerFlags * 12; }
@@ -1137,13 +1213,17 @@ function update() {
 
     if (u.type === 'defender') {
       const home = bases.find(b => b.team === u.team);
-      if (closest && bestD < 190 && Math.hypot(closest.x - home.cx, closest.y - home.cy) < BASE_HALF + 115) {
+      const guardRadius = BASE_HALF + 58;
+      const enemyNearBase = closest && bestD < 175 && Math.hypot(closest.x-home.cx, closest.y-home.cy) < guardRadius;
+      if (enemyNearBase) {
         rawTx = closest.x; rawTy = closest.y;
         if (bestD <= uRange) fighting = true;
-      } else if (stagingAdvance(u, home)) {
-        const objective = flags.filter(f=>f.owner!==u.team).sort((a,b)=>dist(u,a)-dist(u,b))[0];
-        if(objective){rawTx=objective.x;rawTy=objective.y;}
-      } else { rawTx = home.gateOutX; rawTy = home.gateY; }
+      } else {
+        // Wächter bleiben in der Burg oder im kurzen Vorfeld direkt am Tor.
+        const dxHome = u.x-home.cx, dyHome = u.y-home.cy;
+        if (Math.hypot(dxHome,dyHome) > BASE_HALF + 24) { rawTx = home.gateOutX; rawTy = home.gateY; }
+        else { rawTx = home.cx + (home.gateSide === 'east' ? BASE_HALF-28 : -BASE_HALF+28); rawTy = home.gateY; }
+      }
     } else if (isBlue && playerOrder === 'shieldwall') {
       const cols = 5;
       const row = Math.floor(blueIdx / cols);
@@ -1249,8 +1329,14 @@ function update() {
   for (const t of TEAMS) {
     counts[t] = flags.filter(f => f.owner === t).length;
     if (counts[t] === 0 && !eliminated[t]) {
-      eliminated[t] = true;
-      document.getElementById(`lbl-${t}`).classList.add('elim');
+      noFlagFrames[t]++;
+      if (noFlagFrames[t] >= NO_FLAG_GRACE) {
+        eliminated[t] = true;
+        document.getElementById(`lbl-${t}`).classList.add('elim');
+      }
+    } else if (counts[t] > 0) {
+      noFlagFrames[t] = 0;
+      if (eliminated[t]) { eliminated[t] = false; document.getElementById(`lbl-${t}`).classList.remove('elim'); }
     }
   }
 
@@ -1272,7 +1358,7 @@ function update() {
     gameOver = true;
     document.getElementById('endTitle').textContent = 'NIEDERLAGE!';
     document.getElementById('endTitle').style.color = '#ff6b5b';
-    document.getElementById('endSub').textContent = 'Deine Fraktion hat alle Flaggen verloren – du bist ausgeschieden.';
+    document.getElementById('endSub').textContent = '90 Sekunden ohne eigene Flagge sind abgelaufen.';
     document.getElementById('overlay').style.display = 'flex';
   }
 }
