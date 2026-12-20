@@ -960,6 +960,13 @@ function resetGame() {
     team: playerTeam, mesh: createCharacterMesh(playerTeam, 'sword', true) };
   camPan.x = to3DX(player.x) * 0.65;
   camPan.z = to3DZ(player.y) * 0.65;
+  // Beim Fraktionswechsel sofort auf den gewählten Heimatstützpunkt springen,
+  // statt die Kamera vom vorherigen Spielstart langsam herüberziehen zu lassen.
+  camPan.active = false;
+  camPan.moved = false;
+  camera.position.set(camPan.x, 390, camPan.z + 350);
+  camera.lookAt(camPan.x, 0, camPan.z);
+  camera.updateMatrixWorld();
 
   flags = flagCoords.map(c => ({ ...c, r: 42, capturer: c.owner }));
   for (const f of flags) f.visual = createFlagMesh(f);
