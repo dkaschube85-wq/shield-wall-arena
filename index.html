@@ -664,16 +664,21 @@ function createCharacterMesh(team, type, isPlayer = false) {
   part(new THREE.SphereGeometry(radius*.68,12,8,0,Math.PI*2,0,Math.PI*.56), steelMat, 0, height+radius*.92, 0);
   part(new THREE.CylinderGeometry(radius*.72,radius*.72,1.8,12), brightSteel, 0, height+radius*.78, 0);
   part(new THREE.BoxGeometry(2.2,7.5,2.2), goldMat, 0, height+radius*.42, radius*.63);
-  const crest = part(new THREE.BoxGeometry(2.8,7,10), type === 'defender' || isPlayer ? goldMat : teamAccent, 0, height+radius*1.22, -1.5);
+  const crest = part(new THREE.BoxGeometry(2.8,7,10), teamAccent, 0, height+radius*1.22, -1.5);
   crest.rotation.x = -.12;
+  // Markanter Federbusch wie bei den stilisierten Original-Soldaten.
+  const plume = part(new THREE.SphereGeometry(radius*.22,10,8), teamAccent, 0, height+radius*1.48, -1.8);
+  plume.scale.set(.72,1.9,2.25);
+  const plumeTip = part(new THREE.ConeGeometry(radius*.18,radius*.92,8), teamAccent, 0, height+radius*1.91, -2.2);
+  plumeTip.rotation.x = -.18;
 
   // Schild als eigener beweglicher Unter-Group: runder Holzschild mit Metallrand und Buckel
-  const shieldMat = new THREE.MeshStandardMaterial({ color: isPlayer || type === 'defender' ? 0xd3a33c : teamColor, metalness: .18, roughness: .56 });
+  const shieldMat = new THREE.MeshStandardMaterial({ color: teamColor, metalness: .12, roughness: .58 });
   const shieldMesh = new THREE.Group();
   shieldMesh.position.set(radius+2.2,height*.52,-1.5);
-  const shieldWood = new THREE.Mesh(new THREE.CylinderGeometry(radius*.88,radius*.88,3.2,14), shieldMat);
+  const shieldWood = new THREE.Mesh(new THREE.CylinderGeometry(radius*1.02,radius*1.02,3.2,16), shieldMat);
   shieldWood.rotation.x = Math.PI/2; shieldWood.castShadow = false; shieldMesh.add(shieldWood);
-  const rim = new THREE.Mesh(new THREE.TorusGeometry(radius*.87,1.25,6,20), goldMat);
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(radius*1.01,1.35,7,24), goldMat);
   rim.position.z = 2.05; rim.castShadow = false; shieldMesh.add(rim);
   const boss = new THREE.Mesh(new THREE.SphereGeometry(3.4,10,8), brightSteel);
   boss.position.z = 2.5; boss.scale.z=.55; boss.castShadow=false; shieldMesh.add(boss);
