@@ -1229,7 +1229,6 @@ function update() {
         rawTx = closest.x; rawTy = closest.y;
         if (bestD <= uRange) fighting = true;
       } else {
-        const isDeployedPlayerGuard = isBlue && u.type === 'defender' && playerGuardDeployed;
         const st = !isBlue ? aiState[u.team] : null;
         const candidates = flags.filter(f => f.owner !== u.team);
         const score = f => {
@@ -1242,11 +1241,7 @@ function update() {
         };
         const tf = candidates.sort((a,b) => score(a)-score(b))[0];
         const home = st && bases.find(b => b.team === u.team);
-        if (isDeployedPlayerGuard) {
-          // Ausgesandte Wächter begleiten die Armee bzw. den Spieler, statt Flaggen zu besetzen.
-          rawTx = player.x - Math.cos(player.angle) * 38;
-          rawTy = player.y - Math.sin(player.angle) * 38;
-        } else if (st && st.style === 'guardian' && Math.hypot(u.x-home.cx, u.y-home.cy) > 250) { rawTx = home.cx; rawTy = home.cy; }
+        if (st && st.style === 'guardian' && Math.hypot(u.x-home.cx, u.y-home.cy) > 250) { rawTx = home.cx; rawTy = home.cy; }
         else if (tf) { rawTx = tf.x; rawTy = tf.y; }
       }
     }
@@ -1306,15 +1301,21 @@ function update() {
 
   for (const f of flags) {
     const counts = Object.fromEntries(TEAMS.map(t => [t, t === playerTeam && !eliminated[playerTeam] && dist(player, f) < f.r ? 1 : 0]));
-    for (const u of units) if (dist(u, f) < f.r) counts[u.team]++;
+    // Ausgesandte Wächter folgen denselben Befehlen und kämpfen mit,
+    // zählen aber weiterhin nicht als Flaggen-Eroberer.
+    for (const u of units) {
+      if (dist(u, f) < f.r && !(u.team === playerTeam && u.type === 'defender' && playerGuardDeployed)) {
+        counts[u.team]++;
+      }
+    }
     let topTeam = null, topVal = 0;
     for (const t of TEAMS) if (counts[t] > topVal) { topVal = counts[t]; topTeam = t; }
     const otherSum = TEAMS.reduce((s, t) => s + (t === topTeam ? 0 : counts[t]), 0);
     const diff = topVal - otherSum;
     if (topTeam && diff > 0) {
-      // Flaggen sollen Schlachten auslösen: eine Einheit braucht rund 20 Sekunden
-      // pro Eroberungsphase; Gruppen sind schneller, maximal bis vier Einheiten.
-      const captureRate = Math.min(diff, 4) * 0.085;
+      // Mittelweg zwischen dem ursprünglichen Tempo (0,4) und dem zuletzt
+      // verlangsamten Tempo (0,085): eine Einheit benötigt rund 7,6 Sekunden.
+      const captureRate = Math.min(diff, 4) * 0.22;
       if (f.capturer === topTeam) {
         f.progress = Math.min(100, f.progress + captureRate);
         if (f.progress >= 100) f.owner = topTeam;
