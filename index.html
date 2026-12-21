@@ -408,6 +408,8 @@ function makeGroundTexture(biome) {
   const tex = new THREE.CanvasTexture(c);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(10, 7);
+  // Schärfere Bodentextur in schrägen Blickwinkeln ohne zusätzliche Geometrie.
+  tex.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
   return tex;
 }
 
@@ -1214,7 +1216,7 @@ function update() {
         if (Math.hypot(dxHome,dyHome) > targetRadius) { rawTx = home.gateOutX + (playerDeployed ? (home.gateSide === 'east' ? 65 : -65) : 0); rawTy = home.gateY; }
         else { rawTx = home.cx + (home.gateSide === 'east' ? targetRadius : -targetRadius); rawTy = home.gateY; }
       }
-    } else if (isBlue && playerOrder === 'shieldwall' && !(u.type === 'defender' && playerGuardDeployed)) {
+    } else if (isBlue && playerOrder === 'shieldwall') {
       const cols = 5;
       const row = Math.floor(blueIdx / cols);
       const col = (blueIdx % cols) - (cols - 1) / 2;
@@ -1227,6 +1229,7 @@ function update() {
         rawTx = closest.x; rawTy = closest.y;
         if (bestD <= uRange) fighting = true;
       } else {
+        const isDeployedPlayerGuard = isBlue && u.type === 'defender' && playerGuardDeployed;
         const st = !isBlue ? aiState[u.team] : null;
         const candidates = flags.filter(f => f.owner !== u.team);
         const score = f => {
@@ -1239,7 +1242,11 @@ function update() {
         };
         const tf = candidates.sort((a,b) => score(a)-score(b))[0];
         const home = st && bases.find(b => b.team === u.team);
-        if (st && st.style === 'guardian' && Math.hypot(u.x-home.cx, u.y-home.cy) > 250) { rawTx = home.cx; rawTy = home.cy; }
+        if (isDeployedPlayerGuard) {
+          // Ausgesandte Wächter begleiten die Armee bzw. den Spieler, statt Flaggen zu besetzen.
+          rawTx = player.x - Math.cos(player.angle) * 38;
+          rawTy = player.y - Math.sin(player.angle) * 38;
+        } else if (st && st.style === 'guardian' && Math.hypot(u.x-home.cx, u.y-home.cy) > 250) { rawTx = home.cx; rawTy = home.cy; }
         else if (tf) { rawTx = tf.x; rawTy = tf.y; }
       }
     }
@@ -1298,18 +1305,21 @@ function update() {
   }
 
   for (const f of flags) {
-    const counts = Object.fromEntries(TEAMS.map(t => [t, t === playerTeam && !eliminated[playerTeam] && dist(player, f) < f.r ? 2 : 0]));
+    const counts = Object.fromEntries(TEAMS.map(t => [t, t === playerTeam && !eliminated[playerTeam] && dist(player, f) < f.r ? 1 : 0]));
     for (const u of units) if (dist(u, f) < f.r) counts[u.team]++;
     let topTeam = null, topVal = 0;
     for (const t of TEAMS) if (counts[t] > topVal) { topVal = counts[t]; topTeam = t; }
     const otherSum = TEAMS.reduce((s, t) => s + (t === topTeam ? 0 : counts[t]), 0);
     const diff = topVal - otherSum;
     if (topTeam && diff > 0) {
+      // Flaggen sollen Schlachten auslösen: eine Einheit braucht rund 20 Sekunden
+      // pro Eroberungsphase; Gruppen sind schneller, maximal bis vier Einheiten.
+      const captureRate = Math.min(diff, 4) * 0.085;
       if (f.capturer === topTeam) {
-        f.progress = Math.min(100, f.progress + diff * 0.4);
+        f.progress = Math.min(100, f.progress + captureRate);
         if (f.progress >= 100) f.owner = topTeam;
       } else {
-        f.progress = Math.max(0, f.progress - diff * 0.45);
+        f.progress = Math.max(0, f.progress - captureRate);
         if (f.progress <= 0) { f.capturer = topTeam; f.owner = 'neutral'; }
       }
     }
