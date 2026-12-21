@@ -397,12 +397,34 @@ function makeGroundTexture(biome) {
   const ctx = c.getContext('2d');
   ctx.fillStyle = biome.groundBase;
   ctx.fillRect(0, 0, 512, 512);
-  for (let i = 0; i < 15500; i++) {
+  // Feine Grundkörnung bleibt in einer einzigen Textur: keine zusätzlichen 3D-Grasobjekte.
+  for (let i = 0; i < 12500; i++) {
     ctx.fillStyle = biome.groundVar[Math.floor(Math.random() * biome.groundVar.length)];
     const x = Math.random() * 512, y = Math.random() * 512;
-    ctx.globalAlpha = 0.22 + Math.random() * 0.48;
+    ctx.globalAlpha = 0.18 + Math.random() * 0.38;
     ctx.save(); ctx.translate(x,y); ctx.rotate((Math.random()-.5)*1.1);
     ctx.fillRect(0,0,1+Math.random()*3,2+Math.random()*6); ctx.restore();
+  }
+  // Weiche Erd- und Grasflecken als Texturdetails statt teurer Geometrie.
+  for (let i = 0; i < 95; i++) {
+    const x = Math.random()*512, y = Math.random()*512, r = 5+Math.random()*19;
+    ctx.globalAlpha = 0.07 + Math.random()*0.09;
+    ctx.fillStyle = i % 3 === 0 ? biome.bank : biome.groundVar[i % biome.groundVar.length];
+    ctx.beginPath(); ctx.ellipse(x,y,r,r*(0.35+Math.random()*.55),Math.random()*Math.PI,0,Math.PI*2); ctx.fill();
+  }
+  // Vereinzelte flache Steine.
+  for (let i = 0; i < 115; i++) {
+    const x = Math.random()*512, y = Math.random()*512;
+    ctx.globalAlpha = 0.18 + Math.random()*0.18;
+    ctx.fillStyle = i%2 ? '#77766a' : '#aaa18a';
+    ctx.beginPath(); ctx.ellipse(x,y,1.2+Math.random()*3.2,.8+Math.random()*2,Math.random()*Math.PI,0,Math.PI*2); ctx.fill();
+  }
+  // Leichte, unterbrochene Fahrspuren.
+  ctx.globalAlpha = 0.10;
+  ctx.strokeStyle = biome.bank; ctx.lineWidth = 3;
+  for (let i = 0; i < 7; i++) {
+    const y = 55 + i*67 + Math.random()*18;
+    ctx.beginPath(); ctx.moveTo(0,y); ctx.bezierCurveTo(150,y-10,340,y+12,512,y-5); ctx.stroke();
   }
   ctx.globalAlpha = 1;
   const tex = new THREE.CanvasTexture(c);
@@ -588,6 +610,44 @@ function createBases() {
     const hpBar = new THREE.Mesh(new THREE.PlaneGeometry(34, 2.6), new THREE.MeshBasicMaterial({ color: 0x2ecc71, side: THREE.DoubleSide }));
     hpBar.position.set(to3DX(gateX), 28.1, to3DZ(gateY) + 0.4); group.add(hpBar);
 
+    // Kleiner Wehrturm aus wenigen Low-Poly-Bauteilen.
+    const towerX = d.cx + (d.gateSide === 'east' ? -BASE_HALF + 17 : BASE_HALF - 17);
+    const towerY = d.cy - BASE_HALF + 17;
+    const stoneMat = new THREE.MeshStandardMaterial({ color: selectedBiome.wall, roughness: 0.95 });
+    const darkStoneMat = new THREE.MeshStandardMaterial({ color: 0x393832, roughness: 1 });
+    const woodMat = new THREE.MeshStandardMaterial({ color: 0x604326, roughness: 0.95 });
+    const tower = new THREE.Group();
+    const towerBase = new THREE.Mesh(new THREE.BoxGeometry(37, 43, 37), stoneMat);
+    towerBase.position.set(to3DX(towerX), 21.5, to3DZ(towerY)); tower.add(towerBase);
+    const towerTop = new THREE.Mesh(new THREE.BoxGeometry(43, 5, 43), darkStoneMat);
+    towerTop.position.set(to3DX(towerX), 44, to3DZ(towerY)); tower.add(towerTop);
+    // Vier Zinnen am Turmkopf.
+    for (const sx of [-1,1]) for (const sz of [-1,1]) {
+      const merlon = new THREE.Mesh(new THREE.BoxGeometry(8, 9, 8), stoneMat);
+      merlon.position.set(to3DX(towerX)+sx*14, 50.5, to3DZ(towerY)+sz*14); tower.add(merlon);
+    }
+    // Kleiner teamfarbener Wimpel.
+    const pennant = new THREE.Mesh(new THREE.BoxGeometry(2, 15, 9), new THREE.MeshStandardMaterial({color:TEAM_HEX[d.team], roughness:.8}));
+    pennant.position.set(to3DX(towerX), 59, to3DZ(towerY)-3); tower.add(pennant);
+    // Stark vereinfachte Bogenschützen-Silhouette auf der Wehrplattform.
+    const archerBody = new THREE.Mesh(new THREE.CylinderGeometry(4.5,5.5,13,7), new THREE.MeshStandardMaterial({color:TEAM_HEX[d.team], roughness:.9}));
+    archerBody.position.set(to3DX(towerX), 53, to3DZ(towerY)+3); tower.add(archerBody);
+    const archerHead = new THREE.Mesh(new THREE.SphereGeometry(4.2,7,5), new THREE.MeshStandardMaterial({color:0xb98761, roughness:.9}));
+    archerHead.position.set(to3DX(towerX), 62, to3DZ(towerY)+3); tower.add(archerHead);
+    const bow = new THREE.Mesh(new THREE.TorusGeometry(5,1.1,5,10,Math.PI), woodMat);
+    bow.position.set(to3DX(towerX)+5, 54, to3DZ(towerY)+7); bow.rotation.y=Math.PI/2; tower.add(bow);
+    tower.traverse(o => { if (o.isMesh) { o.castShadow=false; o.receiveShadow=false; } });
+    group.add(tower);
+
+    // Ein wiederverwendeter Pfeil pro Turm, der nur während des Schusses sichtbar ist.
+    const arrow = new THREE.Group();
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(.65,.65,13,5), woodMat);
+    arrow.add(shaft);
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(1.7,4,5), darkStoneMat);
+    tip.position.y=8; arrow.add(tip);
+    arrow.visible=false;
+    scene.add(arrow);
+
     scene.add(group);
     bases.push({
       team: d.team, cx: d.cx, cy: d.cy, minX, maxX, minY, maxY,
@@ -595,6 +655,8 @@ function createBases() {
       gateOutX: d.gateSide === 'east' ? maxX + 26 : minX - 26,
       gateInX:  d.gateSide === 'east' ? maxX - 26 : minX + 26,
       gateHp: 450, gateMaxHp: 450, gateDestroyed: false,
+      towerX, towerY, towerCooldown: 50 + Math.floor(Math.random()*80),
+      towerArrow: arrow, towerShot: null,
       group, gateMesh, hpBg, hpBar
     });
   }
@@ -1139,6 +1201,48 @@ function update() {
       b.gateHp = Math.min(b.gateMaxHp, b.gateHp + 0.08);
       if (b.gateDestroyed && b.gateHp >= b.gateMaxHp * 0.25) b.gateDestroyed = false;
     }
+    // Der Turm verteidigt ausschließlich seine eigene Festung, nicht eroberte Feldflaggen.
+    if (b.towerShot) {
+      const shot = b.towerShot;
+      shot.t++;
+      const tx = shot.target === player ? player.x : shot.target.x;
+      const ty = shot.target === player ? player.y : shot.target.y;
+      const alive = shot.target === player ? !eliminated[playerTeam] : units.includes(shot.target);
+      if (!alive || b.gateDestroyed || eliminated[b.team]) {
+        b.towerArrow.visible = false; b.towerShot = null;
+      } else {
+        const p = Math.min(1, shot.t / shot.duration);
+        const sx = to3DX(b.towerX), sz = to3DZ(b.towerY);
+        const ex = to3DX(tx), ez = to3DZ(ty);
+        const pos = new THREE.Vector3(sx+(ex-sx)*p, 57 + Math.sin(p*Math.PI)*18, sz+(ez-sz)*p);
+        b.towerArrow.position.copy(pos);
+        const dir = new THREE.Vector3(ex-sx, (57 + Math.sin((p+.015)*Math.PI)*18)-(57 + Math.sin(p*Math.PI)*18), ez-sz).normalize();
+        b.towerArrow.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),dir);
+        if (p >= 1) {
+          if (shot.target === player) player.hp -= 4;
+          else if (units.includes(shot.target)) shot.target.hp -= 4;
+          b.towerArrow.visible = false; b.towerShot = null;
+        }
+      }
+    } else {
+      b.towerCooldown--;
+      if (b.towerCooldown <= 0 && !b.gateDestroyed && !eliminated[b.team]) {
+        let target = null, best = 285;
+        for (const u of units) if (u.team !== b.team) {
+          const d = Math.hypot(u.x-b.towerX,u.y-b.towerY);
+          if (d < best) { best=d; target=u; }
+        }
+        if (b.team !== playerTeam && !eliminated[playerTeam]) {
+          const d = Math.hypot(player.x-b.towerX,player.y-b.towerY);
+          if (d < best) { best=d; target=player; }
+        }
+        if (target) {
+          b.towerShot = {target,t:0,duration:18};
+          b.towerArrow.visible = true;
+        }
+        b.towerCooldown = 180;
+      }
+    }
   }
 
   let dx = joyInput.x + (keyInput.d ? 1 : 0) - (keyInput.a ? 1 : 0);
@@ -1417,6 +1521,7 @@ function sync3D() {
 
   for (const b of bases) {
     b.gateMesh.visible = !b.gateDestroyed;
+    if (b.towerArrow) b.towerArrow.visible = !!b.towerShot && !b.gateDestroyed;
     const ratio = Math.max(0.01, b.gateHp / b.gateMaxHp);
     b.hpBar.scale.x = ratio;
     b.hpBar.material.color.setHex(ratio > 0.5 ? 0x2ecc71 : ratio > 0.25 ? 0xf1c40f : 0xe74c3c);
