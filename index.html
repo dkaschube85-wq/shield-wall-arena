@@ -24,6 +24,7 @@
   .purple-txt { color: #c39bd3 !important; }
   .green-txt { color: #58d68d !important; }
   .orange-txt { color: #f0a34a !important; }
+  .cyan-txt { color: #55d6e8 !important; }
   .elim { text-decoration: line-through; opacity: 0.45; }
 
   #game-container { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; }
@@ -149,7 +150,7 @@
 <div id="start-screen">
   <h1>SHIELD WALL ARENA 3D</h1>
   <p>Wähle Landschaft und deine Fraktionsfarbe:</p>
-  <select id="player-color" aria-label="Teamfarbe" style="padding:10px 14px;border-radius:8px;background:#252b22;color:#fff;border:1px solid #8a826c;font-weight:bold"><option value="blue">Blau</option><option value="red">Rot</option><option value="purple">Violett</option><option value="green">Grün</option><option value="orange" disabled>Orange</option></select>
+  <select id="player-color" aria-label="Teamfarbe" style="padding:10px 14px;border-radius:8px;background:#252b22;color:#fff;border:1px solid #8a826c;font-weight:bold"><option value="blue">Blau</option><option value="red">Rot</option><option value="purple">Violett</option><option value="green">Grün</option><option value="orange" disabled>Orange</option><option value="cyan" disabled>Türkis</option></select>
   <div class="biome-grid" id="biome-grid"></div>
   <button id="start-btn" onclick="startSelectedGame()">Spiel starten</button>
 </div>
@@ -163,7 +164,7 @@
     <span class="red-txt" id="lbl-red">Rot <span id="redFlags">1</span></span> |
     <span class="purple-txt" id="lbl-purple">Violett <span id="purpleFlags">1</span></span> |
     <span class="green-txt" id="lbl-green">Grün <span id="greenFlags">1</span></span> |
-    <span class="orange-txt" id="lbl-orange" style="display:none">Orange <span id="orangeFlags">1</span></span>
+    <span class="orange-txt" id="lbl-orange" style="display:none">Orange <span id="orangeFlags">1</span></span> |\n    <span class="cyan-txt" id="lbl-cyan" style="display:none">Türkis <span id="cyanFlags">1</span></span>
   </div>
 </div>
 
@@ -266,7 +267,7 @@ const BIOMES = [
     wall: 0x696b68, fence: 0x514b43, trunk: 0x4a4034, crown: 0x465b4a,
     swatch: 'linear-gradient(135deg,#68736c 45%,#354b5b 100%)'
   },
-  { id:'colossus', name:'Eroberungsreich', desc:'Großschlacht · 5 Teams · 15 Fahnen', bg:0x20271d, fog:0x293126, groundBase:'#596b43', groundVar:['#687b50','#4a5d38','#77865a'], water:0x285e73, bank:0x78694b, road:0x897957, bridge:0x665039, rail:0x443421, wall:0x666052, fence:0x59462f, trunk:0x493522, crown:0x34502d, swatch:'linear-gradient(135deg,#596b43 48%,#8c754b 100%)' }
+  { id:'colossus', name:'Eroberungsreich', desc:'Großschlacht · 6 Teams · 18 Fahnen', bg:0x20271d, fog:0x293126, groundBase:'#596b43', groundVar:['#687b50','#4a5d38','#77865a'], water:0x285e73, bank:0x78694b, road:0x897957, bridge:0x665039, rail:0x443421, wall:0x666052, fence:0x59462f, trunk:0x493522, crown:0x34502d, swatch:'linear-gradient(135deg,#596b43 48%,#8c754b 100%)' }
 ];
 
 let selectedBiome = BIOMES[0];
@@ -282,7 +283,8 @@ function renderBiomePicker() {
     card.innerHTML = `<div class="biome-swatch" style="background:${b.swatch}"></div><strong>${b.name}</strong><small>${b.desc}</small>`;
     card.onclick = () => { selectedBiome = b; renderBiomePicker(); };
     const orangeOption=document.querySelector('#player-color option[value="orange"]'); orangeOption.disabled=b.id!=='colossus';
-    if(b.id!=='colossus' && document.getElementById('player-color').value==='orange') document.getElementById('player-color').value='blue';
+    const cyanOption=document.querySelector('#player-color option[value="cyan"]'); cyanOption.disabled=b.id!=='colossus';
+    if(b.id!=='colossus' && ['orange','cyan'].includes(document.getElementById('player-color').value)) document.getElementById('player-color').value='blue';
     grid.appendChild(card);
   }
 }
@@ -297,7 +299,7 @@ const BASE_HALF = 112;
 const GATE_HALF_W = 30;
 
 let TEAMS = ['blue', 'red', 'purple', 'green'];
-const TEAM_HEX = { blue: 0x2980b9, red: 0xc0392b, purple: 0x8e44ad, green: 0x27ae60, orange: 0xd97724 };
+const TEAM_HEX = { blue: 0x2980b9, red: 0xc0392b, purple: 0x8e44ad, green: 0x27ae60, orange: 0xd97724, cyan: 0x22b8cf };
 
 let playerOrder = 'shieldwall';
 let gameStarted = false;
@@ -307,10 +309,10 @@ let gold = 150;
 let goldTimer = 0;
 let gameElapsedFrames = 0;
 let playerGuardDeployed = false;
-let noFlagFrames = { blue: 0, red: 0, purple: 0, green: 0, orange: 0 };
+let noFlagFrames = { blue: 0, red: 0, purple: 0, green: 0, orange: 0, cyan: 0 };
 const NO_FLAG_GRACE = 90 * 60;
 
-let eliminated = { blue: false, red: false, purple: false, green: false, orange: false };
+let eliminated = { blue: false, red: false, purple: false, green: false, orange: false, cyan: false };
 const upgrades = { dmg: 1, armor: 1, speed: 1, range: 1 };
 const upgradeCosts = { dmg: 60, armor: 60, speed: 50, range: 70 };
 
@@ -397,19 +399,20 @@ let flagCoords = [
 ];
 function configureArena(){
  const large=selectedBiome.id==='colossus'; W=large?2100:1360; H=large?1560:960; RIVER_X=W/2;
- TEAMS=large?['blue','red','purple','green','orange']:['blue','red','purple','green'];
+ TEAMS=large?['blue','red','purple','green','orange','cyan']:['blue','red','purple','green'];
  noFlagFrames=Object.fromEntries(TEAMS.map(t=>[t,0])); eliminated=Object.fromEntries(TEAMS.map(t=>[t,false]));
  RIVER_HALF_W=large?0:46; BRIDGE_Y=H/2; BRIDGE_HALF_H=large?110:56;
  camPan.maxX=W*.46; camPan.maxZ=H*.44;
  flagCoords=large?[
  {id:0,x:170,y:170,owner:'blue',progress:100},{id:1,x:W-170,y:170,owner:'red',progress:100},
  {id:2,x:170,y:H-170,owner:'purple',progress:100},{id:3,x:W-170,y:H-170,owner:'green',progress:100},
- {id:4,x:W/2,y:170,owner:'orange',progress:100},
- {id:5,x:W/2,y:H/2,owner:'neutral',progress:0},{id:6,x:W/2,y:470,owner:'neutral',progress:0},
- {id:7,x:W/2,y:H-470,owner:'neutral',progress:0},{id:8,x:500,y:H/2,owner:'neutral',progress:0},
- {id:9,x:W-500,y:H/2,owner:'neutral',progress:0},{id:10,x:500,y:500,owner:'neutral',progress:0},
- {id:11,x:W-500,y:500,owner:'neutral',progress:0},{id:12,x:500,y:H-500,owner:'neutral',progress:0},
- {id:13,x:W-500,y:H-500,owner:'neutral',progress:0},{id:14,x:W/2,y:H-260,owner:'neutral',progress:0}
+ {id:4,x:W/2,y:170,owner:'orange',progress:100},{id:5,x:W/2,y:H-170,owner:'cyan',progress:100},
+ {id:6,x:W/2,y:H/2,owner:'neutral',progress:0},{id:7,x:W/2,y:470,owner:'neutral',progress:0},
+ {id:8,x:W/2,y:H-470,owner:'neutral',progress:0},{id:9,x:500,y:H/2,owner:'neutral',progress:0},
+ {id:10,x:W-500,y:H/2,owner:'neutral',progress:0},{id:11,x:500,y:500,owner:'neutral',progress:0},
+ {id:12,x:W-500,y:500,owner:'neutral',progress:0},{id:13,x:500,y:H-500,owner:'neutral',progress:0},
+ {id:14,x:W-500,y:H-500,owner:'neutral',progress:0},{id:15,x:800,y:300,owner:'neutral',progress:0},
+ {id:16,x:W-800,y:H-300,owner:'neutral',progress:0}
  ]:[
  {id:0,x:145,y:145,owner:'blue',progress:100},{id:1,x:W-145,y:145,owner:'red',progress:100},
  {id:2,x:145,y:H-145,owner:'purple',progress:100},{id:3,x:W-145,y:H-145,owner:'green',progress:100},
@@ -602,7 +605,7 @@ function createBases() {
   const defs = selectedBiome.id==='colossus' ? [
     {team:'blue',cx:170,cy:170,gateSide:'east'},{team:'red',cx:W-170,cy:170,gateSide:'west'},
     {team:'purple',cx:170,cy:H-170,gateSide:'east'},{team:'green',cx:W-170,cy:H-170,gateSide:'west'},
-    {team:'orange',cx:W/2,cy:170,gateSide:'west'}
+    {team:'orange',cx:W/2,cy:170,gateSide:'west'},{team:'cyan',cx:W/2,cy:H-170,gateSide:'west'}
   ] : [
     {team:'blue',cx:145,cy:145,gateSide:'east'},{team:'red',cx:W-145,cy:145,gateSide:'west'},
     {team:'purple',cx:145,cy:H-145,gateSide:'east'},{team:'green',cx:W-145,cy:H-145,gateSide:'west'}
@@ -974,7 +977,7 @@ window.addEventListener('resize', () => {
 // --- MENÜ & UPGRADES ---
 function startSelectedGame() {
   selectedPlayerColor = document.getElementById('player-color').value;
-  if(selectedPlayerColor==='orange' && selectedBiome.id!=='colossus') selectedPlayerColor='blue';
+  if(['orange','cyan'].includes(selectedPlayerColor) && selectedBiome.id!=='colossus') selectedPlayerColor='blue';
   playerTeam = selectedPlayerColor;
   document.getElementById('start-screen').style.display = 'none';
   gameStarted = true;
@@ -1095,6 +1098,7 @@ function resetGame() {
   document.getElementById('pause-modal').style.display = 'none';
 
   document.getElementById('lbl-orange').style.display=TEAMS.includes('orange')?'inline':'none';
+  document.getElementById('lbl-cyan').style.display=TEAMS.includes('cyan')?'inline':'none';
   document.getElementById('ui').classList.toggle('large-map-ui',TEAMS.includes('orange'));
   buildWorld(selectedBiome);
   if (player.mesh) scene.remove(player.mesh);
@@ -1138,7 +1142,7 @@ function spawnUnit(team, type, x, y) {
     range: isSpear ? 38 : 26,
     speed: isDef ? 1.55 : (isSpear ? 1.8 : 2.02),
     atkCd: 0, atkAnim: 0,
-    angle: (team === 'blue' || team === 'purple') ? 0 : Math.PI,
+    angle: team === 'cyan' ? -Math.PI/2 : ((team === 'blue' || team === 'purple') ? 0 : Math.PI),
     mesh: createCharacterMesh(team, type, false)
   });
 }
@@ -1323,10 +1327,10 @@ function update() {
         const score = f => {
           const d = dist(u, f);
           if (!st) return d + (f.owner === 'neutral' ? -260 : 0);
-          if (st.style === 'aggressor') return d + (f.owner === playerTeam ? -420 : f.owner === 'neutral' ? -100 : 80);
+          if (st.style === 'aggressor') return d + (f.owner === playerTeam ? -90 : f.owner === 'neutral' ? -150 : 35);
           if (st.style === 'expander') return d + (f.owner === 'neutral' ? -420 : 40);
           if (st.style === 'guardian') return d + (f.owner === 'neutral' ? -180 : 30);
-          return d + (f.owner === playerTeam ? -500 : f.owner === 'neutral' ? -80 : 60);
+          return d + (f.owner === playerTeam ? -130 : f.owner === 'neutral' ? -110 : 20);
         };
         const tf = candidates.sort((a,b) => score(a)-score(b))[0];
         const home = st && bases.find(b => b.team === u.team);
@@ -1446,6 +1450,7 @@ function update() {
   document.getElementById('purpleFlags').textContent = counts.purple;
   document.getElementById('greenFlags').textContent = counts.green;
   document.getElementById('orangeFlags').textContent = counts.orange || 0;
+  document.getElementById('cyanFlags').textContent = counts.cyan || 0;
 
   const allOpponentsEliminated = TEAMS.filter(t => t !== playerTeam).every(t => eliminated[t]);
   if (counts[playerTeam] === flags.length || allOpponentsEliminated) {
