@@ -20,6 +20,7 @@
   .red-txt { color: #ff6b5b !important; }
   .purple-txt { color: #c39bd3 !important; }
   .green-txt { color: #58d68d !important; }
+  .orange-txt { color: #f0a34a !important; }
   .elim { text-decoration: line-through; opacity: 0.45; }
 
   #game-container { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; }
@@ -145,7 +146,7 @@
 <div id="start-screen">
   <h1>SHIELD WALL ARENA 3D</h1>
   <p>Wähle Landschaft und deine Fraktionsfarbe:</p>
-  <select id="player-color" aria-label="Teamfarbe" style="padding:10px 14px;border-radius:8px;background:#252b22;color:#fff;border:1px solid #8a826c;font-weight:bold"><option value="blue">Blau</option><option value="red">Rot</option><option value="purple">Violett</option><option value="green">Grün</option></select>
+  <select id="player-color" aria-label="Teamfarbe" style="padding:10px 14px;border-radius:8px;background:#252b22;color:#fff;border:1px solid #8a826c;font-weight:bold"><option value="blue">Blau</option><option value="red">Rot</option><option value="purple">Violett</option><option value="green">Grün</option><option value="orange" disabled>Orange</option></select>
   <div class="biome-grid" id="biome-grid"></div>
   <button id="start-btn" onclick="startSelectedGame()">Spiel starten</button>
 </div>
@@ -158,7 +159,8 @@
     <span class="blue-txt" id="lbl-blue">Blau <span id="blueFlags">1</span></span> |
     <span class="red-txt" id="lbl-red">Rot <span id="redFlags">1</span></span> |
     <span class="purple-txt" id="lbl-purple">Violett <span id="purpleFlags">1</span></span> |
-    <span class="green-txt" id="lbl-green">Grün <span id="greenFlags">1</span></span>
+    <span class="green-txt" id="lbl-green">Grün <span id="greenFlags">1</span></span> |
+    <span class="orange-txt" id="lbl-orange" style="display:none">Orange <span id="orangeFlags">1</span></span>
   </div>
 </div>
 
@@ -260,7 +262,8 @@ const BIOMES = [
     water: 0x315d70, bank: 0x77766d, road: 0x8c8170, bridge: 0x62584d, rail: 0x403a34,
     wall: 0x696b68, fence: 0x514b43, trunk: 0x4a4034, crown: 0x465b4a,
     swatch: 'linear-gradient(135deg,#68736c 45%,#354b5b 100%)'
-  }
+  },
+  { id:'colossus', name:'Eroberungsreich', desc:'Großschlacht · 5 Teams · 15 Fahnen', bg:0x20271d, fog:0x293126, groundBase:'#596b43', groundVar:['#687b50','#4a5d38','#77865a'], water:0x285e73, bank:0x78694b, road:0x897957, bridge:0x665039, rail:0x443421, wall:0x666052, fence:0x59462f, trunk:0x493522, crown:0x34502d, swatch:'linear-gradient(135deg,#596b43 48%,#8c754b 100%)' }
 ];
 
 let selectedBiome = BIOMES[0];
@@ -275,21 +278,23 @@ function renderBiomePicker() {
     card.className = 'biome-card' + (b.id === selectedBiome.id ? ' selected' : '');
     card.innerHTML = `<div class="biome-swatch" style="background:${b.swatch}"></div><strong>${b.name}</strong><small>${b.desc}</small>`;
     card.onclick = () => { selectedBiome = b; renderBiomePicker(); };
+    const orangeOption=document.querySelector('#player-color option[value="orange"]'); orangeOption.disabled=b.id!=='colossus';
+    if(b.id!=='colossus' && document.getElementById('player-color').value==='orange') document.getElementById('player-color').value='blue';
     grid.appendChild(card);
   }
 }
 renderBiomePicker();
 
-const W = 1360, H = 960;
-const RIVER_X = W / 2;
+let W = 1360, H = 960;
+let RIVER_X = W / 2;
 let RIVER_HALF_W = 46;
 let BRIDGE_Y = H / 2;
 let BRIDGE_HALF_H = 56;
 const BASE_HALF = 112;
 const GATE_HALF_W = 30;
 
-const TEAMS = ['blue', 'red', 'purple', 'green'];
-const TEAM_HEX = { blue: 0x2980b9, red: 0xc0392b, purple: 0x8e44ad, green: 0x27ae60 };
+let TEAMS = ['blue', 'red', 'purple', 'green'];
+const TEAM_HEX = { blue: 0x2980b9, red: 0xc0392b, purple: 0x8e44ad, green: 0x27ae60, orange: 0xd97724 };
 
 let playerOrder = 'shieldwall';
 let gameStarted = false;
@@ -299,10 +304,10 @@ let gold = 150;
 let goldTimer = 0;
 let gameElapsedFrames = 0;
 let playerGuardDeployed = false;
-const noFlagFrames = { blue: 0, red: 0, purple: 0, green: 0 };
+let noFlagFrames = { blue: 0, red: 0, purple: 0, green: 0, orange: 0 };
 const NO_FLAG_GRACE = 90 * 60;
 
-const eliminated = { blue: false, red: false, purple: false, green: false };
+let eliminated = { blue: false, red: false, purple: false, green: false, orange: false };
 const upgrades = { dmg: 1, armor: 1, speed: 1, range: 1 };
 const upgradeCosts = { dmg: 60, armor: 60, speed: 50, range: 70 };
 
@@ -351,7 +356,7 @@ function toggleCameraMode() {
 // --- THREE.JS SETUP ---
 const container = document.getElementById('game-container');
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 1, 3200);
+const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 1, 4600);
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.35));
@@ -382,14 +387,31 @@ scene.add(dirLight);
 function to3DX(x) { return x - W / 2; }
 function to3DZ(y) { return y - H / 2; }
 
-const flagCoords = [
-  { id: 0, x: 145,     y: 145,     owner: 'blue',    progress: 100 },
-  { id: 1, x: W - 145, y: 145,     owner: 'red',     progress: 100 },
-  { id: 2, x: 145,     y: H - 145, owner: 'purple',  progress: 100 },
-  { id: 3, x: W - 145, y: H - 145, owner: 'green',   progress: 100 },
-  { id: 4, x: 420,     y: H / 2,   owner: 'neutral', progress: 0 },
-  { id: 5, x: W - 420, y: H / 2,   owner: 'neutral', progress: 0 }
+let flagCoords = [
+ {id:0,x:145,y:145,owner:'blue',progress:100},{id:1,x:W-145,y:145,owner:'red',progress:100},
+ {id:2,x:145,y:H-145,owner:'purple',progress:100},{id:3,x:W-145,y:H-145,owner:'green',progress:100},
+ {id:4,x:420,y:H/2,owner:'neutral',progress:0},{id:5,x:W-420,y:H/2,owner:'neutral',progress:0}
 ];
+function configureArena(){
+ const large=selectedBiome.id==='colossus'; W=large?2100:1360; H=large?1560:960; RIVER_X=W/2;
+ TEAMS=large?['blue','red','purple','green','orange']:['blue','red','purple','green'];
+ noFlagFrames=Object.fromEntries(TEAMS.map(t=>[t,0])); eliminated=Object.fromEntries(TEAMS.map(t=>[t,false]));
+ RIVER_HALF_W=large?0:46; BRIDGE_Y=H/2; BRIDGE_HALF_H=large?110:56;
+ camPan.maxX=W*.46; camPan.maxZ=H*.44;
+ flagCoords=large?[
+ {id:0,x:170,y:170,owner:'blue',progress:100},{id:1,x:W-170,y:170,owner:'red',progress:100},
+ {id:2,x:170,y:H-170,owner:'purple',progress:100},{id:3,x:W-170,y:H-170,owner:'green',progress:100},
+ {id:4,x:W/2,y:170,owner:'orange',progress:100},
+ {id:5,x:W/2,y:H/2,owner:'neutral',progress:0},{id:6,x:W/2,y:470,owner:'neutral',progress:0},
+ {id:7,x:W/2,y:H-470,owner:'neutral',progress:0},{id:8,x:500,y:H/2,owner:'neutral',progress:0},
+ {id:9,x:W-500,y:H/2,owner:'neutral',progress:0},{id:10,x:500,y:500,owner:'neutral',progress:0},
+ {id:11,x:W-500,y:500,owner:'neutral',progress:0},{id:12,x:500,y:H-500,owner:'neutral',progress:0},
+ {id:13,x:W-500,y:H-500,owner:'neutral',progress:0},{id:14,x:W/2,y:H-260,owner:'neutral',progress:0}
+ ]:[
+ {id:0,x:145,y:145,owner:'blue',progress:100},{id:1,x:W-145,y:145,owner:'red',progress:100},
+ {id:2,x:145,y:H-145,owner:'purple',progress:100},{id:3,x:W-145,y:H-145,owner:'green',progress:100},
+ {id:4,x:420,y:H/2,owner:'neutral',progress:0},{id:5,x:W-420,y:H/2,owner:'neutral',progress:0}];
+}
 
 function makeGroundTexture(biome) {
   const c = document.createElement('canvas');
@@ -436,7 +458,7 @@ function makeGroundTexture(biome) {
 }
 
 function buildWorld(biome) {
-  const layouts = { meadow:{riverHalfW:46,bridgeY:H/2,bridgeHalfH:56}, desert:{riverHalfW:34,bridgeY:315,bridgeHalfH:72}, snow:{riverHalfW:58,bridgeY:650,bridgeHalfH:48}, volcano:{riverHalfW:68,bridgeY:470,bridgeHalfH:44}, autumn:{riverHalfW:40,bridgeY:255,bridgeHalfH:64}, mountain:{riverHalfW:24,bridgeY:H/2,bridgeHalfH:100} };
+  const layouts = { meadow:{riverHalfW:46,bridgeY:H/2,bridgeHalfH:56}, desert:{riverHalfW:34,bridgeY:315,bridgeHalfH:72}, snow:{riverHalfW:58,bridgeY:650,bridgeHalfH:48}, volcano:{riverHalfW:68,bridgeY:470,bridgeHalfH:44}, autumn:{riverHalfW:40,bridgeY:255,bridgeHalfH:64}, mountain:{riverHalfW:24,bridgeY:H/2,bridgeHalfH:100}, colossus:{riverHalfW:0,bridgeY:H/2,bridgeHalfH:110} };
   const layout = layouts[biome.id] || layouts.meadow;
   RIVER_HALF_W = layout.riverHalfW; BRIDGE_Y = layout.bridgeY; BRIDGE_HALF_H = layout.bridgeHalfH;
   if (worldGroup) scene.remove(worldGroup);
@@ -462,6 +484,7 @@ function buildWorld(biome) {
   addOuterWall(-W / 2 - 14, 0, 28, 30, H);
   addOuterWall( W / 2 + 14, 0, 28, 30, H);
 
+  if (biome.id !== 'colossus') {
   const riverMesh = new THREE.Mesh(
     new THREE.PlaneGeometry(RIVER_HALF_W * 2, H),
     new THREE.MeshStandardMaterial({
@@ -495,6 +518,7 @@ function buildWorld(biome) {
     worldGroup.add(rail);
   }
 
+  }
   function createRoad(x1, y1, x2, y2) {
     const dx = x2 - x1, dy = y2 - y1;
     const road = new THREE.Mesh(
@@ -505,11 +529,14 @@ function buildWorld(biome) {
     road.rotation.y = -Math.atan2(dy, dx); road.receiveShadow = true;
     worldGroup.add(road);
   }
-  createRoad(flagCoords[0].x, flagCoords[0].y, flagCoords[4].x, flagCoords[4].y);
-  createRoad(flagCoords[2].x, flagCoords[2].y, flagCoords[4].x, flagCoords[4].y);
-  createRoad(flagCoords[1].x, flagCoords[1].y, flagCoords[5].x, flagCoords[5].y);
-  createRoad(flagCoords[3].x, flagCoords[3].y, flagCoords[5].x, flagCoords[5].y);
-  createRoad(flagCoords[4].x, flagCoords[4].y, flagCoords[5].x, flagCoords[5].y);
+  if(biome.id==='colossus'){
+   const hub=flagCoords[5]; for(let i=0;i<5;i++) createRoad(flagCoords[i].x,flagCoords[i].y,hub.x,hub.y);
+   for(let i=6;i<flagCoords.length;i+=2) createRoad(hub.x,hub.y,flagCoords[i].x,flagCoords[i].y);
+  } else {
+   createRoad(flagCoords[0].x,flagCoords[0].y,flagCoords[4].x,flagCoords[4].y); createRoad(flagCoords[2].x,flagCoords[2].y,flagCoords[4].x,flagCoords[4].y);
+   createRoad(flagCoords[1].x,flagCoords[1].y,flagCoords[5].x,flagCoords[5].y); createRoad(flagCoords[3].x,flagCoords[3].y,flagCoords[5].x,flagCoords[5].y);
+   createRoad(flagCoords[4].x,flagCoords[4].y,flagCoords[5].x,flagCoords[5].y);
+  }
 
   // Bergwelt: markante Felsmassive an den vier Hochebenen; breite Serpentinen
   // führen optisch aus den Burgbereichen in das offene Tal mit den Flaggen.
@@ -537,7 +564,11 @@ function buildWorld(biome) {
     createRoad(W-145,H-145,W-300,H-250); createRoad(W-300,H-250,W-390,H-390);
   }
 
-  const landmarkSets = { meadow:[[380,120],[380,H-120],[W-380,120],[W-380,H-120],[540,210],[540,H-210],[W-540,210],[W-540,H-210]], desert:[[300,310],[300,H-310],[W-300,310],[W-300,H-310],[560,130],[560,H-130],[W-560,130],[W-560,H-130]], snow:[[270,250],[270,H-250],[W-270,250],[W-270,H-250],[500,350],[500,H-350],[W-500,350],[W-500,H-350]], volcano:[[420,250],[420,H-250],[W-420,250],[W-420,H-250],[620,150],[620,H-150],[W-620,150],[W-620,H-150]], autumn:[[330,190],[330,H-190],[W-330,190],[W-330,H-190],[590,300],[590,H-300],[W-590,300],[W-590,H-300]] };
+  if(biome.id==='colossus'){
+   const hm=new THREE.MeshStandardMaterial({color:0x536343,roughness:1});
+   for(const [x,y,k] of [[W/2,350,1],[W/2,H-350,1],[430,H/2,.8],[W-430,H/2,.8]]){const h=new THREE.Mesh(new THREE.ConeGeometry(1,1,7),hm);h.scale.set(105*k,34,72*k);h.position.set(to3DX(x),15,to3DZ(y));h.rotation.y=.3;worldGroup.add(h);}
+  }
+  const landmarkSets = { colossus:[[390,330],[W-390,330],[390,H-330],[W-390,H-330],[W/2-250,300],[W/2+250,300],[W/2-250,H-300],[W/2+250,H-300],[300,H/2],[W-300,H/2]], meadow:[[380,120],[380,H-120],[W-380,120],[W-380,H-120],[540,210],[540,H-210],[W-540,210],[W-540,H-210]], desert:[[300,310],[300,H-310],[W-300,310],[W-300,H-310],[560,130],[560,H-130],[W-560,130],[W-560,H-130]], snow:[[270,250],[270,H-250],[W-270,250],[W-270,H-250],[500,350],[500,H-350],[W-500,350],[W-500,H-350]], volcano:[[420,250],[420,H-250],[W-420,250],[W-420,H-250],[620,150],[620,H-150],[W-620,150],[W-620,H-150]], autumn:[[330,190],[330,H-190],[W-330,190],[W-330,H-190],[590,300],[590,H-300],[W-590,300],[W-590,H-300]] };
   for (const [tx, ty] of (landmarkSets[biome.id] || landmarkSets.meadow)) {
     /* biome-specific terrain landmark layout */
     /* original tree geometry below */
@@ -565,11 +596,13 @@ function buildWorld(biome) {
 function createBases() {
   for (const b of bases) if (b.group) scene.remove(b.group);
   bases = [];
-  const defs = [
-    { team: 'blue',   cx: 145,     cy: 145,     gateSide: 'east' },
-    { team: 'red',    cx: W - 145, cy: 145,     gateSide: 'west' },
-    { team: 'purple', cx: 145,     cy: H - 145, gateSide: 'east' },
-    { team: 'green',  cx: W - 145, cy: H - 145, gateSide: 'west' }
+  const defs = selectedBiome.id==='colossus' ? [
+    {team:'blue',cx:170,cy:170,gateSide:'east'},{team:'red',cx:W-170,cy:170,gateSide:'west'},
+    {team:'purple',cx:170,cy:H-170,gateSide:'east'},{team:'green',cx:W-170,cy:H-170,gateSide:'west'},
+    {team:'orange',cx:W/2,cy:170,gateSide:'west'}
+  ] : [
+    {team:'blue',cx:145,cy:145,gateSide:'east'},{team:'red',cx:W-145,cy:145,gateSide:'west'},
+    {team:'purple',cx:145,cy:H-145,gateSide:'east'},{team:'green',cx:W-145,cy:H-145,gateSide:'west'}
   ];
   const fenceMat = new THREE.MeshStandardMaterial({ color: selectedBiome.fence, roughness: 0.9 });
 
@@ -938,6 +971,7 @@ window.addEventListener('resize', () => {
 // --- MENÜ & UPGRADES ---
 function startSelectedGame() {
   selectedPlayerColor = document.getElementById('player-color').value;
+  if(selectedPlayerColor==='orange' && selectedBiome.id!=='colossus') selectedPlayerColor='blue';
   playerTeam = selectedPlayerColor;
   document.getElementById('start-screen').style.display = 'none';
   gameStarted = true;
@@ -1000,7 +1034,7 @@ function getNavTarget(x, y, tx, ty, team) {
   }
   const leftNow = x < RIVER_X;
   const leftTarget = tx < RIVER_X;
-  if (leftNow !== leftTarget && Math.abs(y - BRIDGE_Y) > BRIDGE_HALF_H - 18) {
+  if (RIVER_HALF_W > 0 && leftNow !== leftTarget && Math.abs(y - BRIDGE_Y) > BRIDGE_HALF_H - 18) {
     return { x: RIVER_X, y: BRIDGE_Y };
   }
   return { x: tx, y: ty };
@@ -1011,7 +1045,7 @@ function applyWorldCollisions(entity, prevX, prevY, team) {
   entity.y = Math.max(24, Math.min(H - 24, entity.y));
 
   const onBridge = Math.abs(entity.y - BRIDGE_Y) < BRIDGE_HALF_H - 6;
-  const inRiver = Math.abs(entity.x - RIVER_X) < RIVER_HALF_W + entity.r;
+  const inRiver = RIVER_HALF_W > 0 && Math.abs(entity.x - RIVER_X) < RIVER_HALF_W + entity.r;
   if (inRiver && !onBridge) {
     entity.x = prevX < RIVER_X ? RIVER_X - RIVER_HALF_W - entity.r : RIVER_X + RIVER_HALF_W + entity.r;
   }
@@ -1039,6 +1073,7 @@ function applyWorldCollisions(entity, prevX, prevY, team) {
 
 // --- SPIELLOGIK ---
 function resetGame() {
+  configureArena();
   gameOver = false; isPaused = false;
   gold = 150; goldTimer = 0; gameElapsedFrames = 0; playerGuardDeployed = false;
   upgradeReminderShown = false;
@@ -1056,6 +1091,7 @@ function resetGame() {
   document.getElementById('overlay').style.display = 'none';
   document.getElementById('pause-modal').style.display = 'none';
 
+  document.getElementById('lbl-orange').style.display=TEAMS.includes('orange')?'inline':'none';
   buildWorld(selectedBiome);
   if (player.mesh) scene.remove(player.mesh);
   for (const u of units) if (u.mesh) scene.remove(u.mesh);
@@ -1405,13 +1441,14 @@ function update() {
   document.getElementById('redFlags').textContent = counts.red;
   document.getElementById('purpleFlags').textContent = counts.purple;
   document.getElementById('greenFlags').textContent = counts.green;
+  document.getElementById('orangeFlags').textContent = counts.orange || 0;
 
   const allOpponentsEliminated = TEAMS.filter(t => t !== playerTeam).every(t => eliminated[t]);
   if (counts[playerTeam] === flags.length || allOpponentsEliminated) {
     gameOver = true;
     document.getElementById('endTitle').textContent = 'SIEG!';
     document.getElementById('endTitle').style.color = `#${TEAM_HEX[playerTeam].toString(16).padStart(6,'0')}`;
-    document.getElementById('endSub').textContent = 'Alle drei Gegner-Fraktionen wurden eliminiert.';
+    document.getElementById('endSub').textContent = 'Alle gegnerischen Fraktionen wurden eliminiert.';
     document.getElementById('overlay').style.display = 'flex';
   } else if (eliminated[playerTeam]) {
     eliminated[playerTeam] = true;
