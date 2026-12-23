@@ -1551,8 +1551,8 @@ function update() {
     document.getElementById('endTitle').textContent = 'NIEDERLAGE!';
     document.getElementById('endTitle').style.color = '#ff6b5b';
     document.getElementById('endSub').textContent = units.every(u => u.team !== playerTeam) ? 'Deine letzte Einheit wurde besiegt.' : '90 Sekunden ohne eigene Flagge sind abgelaufen.';
-    renderEndResults();
     document.getElementById('overlay').style.display = 'flex';
+    renderEndResults();
   }
 }
 
