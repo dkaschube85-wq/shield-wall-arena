@@ -16,6 +16,9 @@
     box-shadow: 0 6px 20px rgba(0,0,0,0.45);
   }
   .stat span { color: #f5c542; }
+  #ui.large-map-ui { gap: 5px; padding: 6px 8px; font-size: 10px; max-width: calc(100vw - 12px); flex-wrap: wrap; justify-content: center; white-space: normal; }
+  #ui.large-map-ui .stat:last-child { white-space: nowrap; }
+
   .blue-txt { color: #5dade2 !important; }
   .red-txt { color: #ff6b5b !important; }
   .purple-txt { color: #c39bd3 !important; }
@@ -1092,6 +1095,7 @@ function resetGame() {
   document.getElementById('pause-modal').style.display = 'none';
 
   document.getElementById('lbl-orange').style.display=TEAMS.includes('orange')?'inline':'none';
+  document.getElementById('ui').classList.toggle('large-map-ui',TEAMS.includes('orange'));
   buildWorld(selectedBiome);
   if (player.mesh) scene.remove(player.mesh);
   for (const u of units) if (u.mesh) scene.remove(u.mesh);
