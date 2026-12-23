@@ -1396,11 +1396,12 @@ function update() {
 
   for (const f of flags) {
     const counts = Object.fromEntries(TEAMS.map(t => [t, t === playerTeam && !eliminated[playerTeam] && dist(player, f) < f.r ? 1 : 0]));
-    // Ausgesandte Wächter folgen denselben Befehlen und kämpfen mit,
-    // zählen aber weiterhin nicht als Flaggen-Eroberer.
+    // Ausgesandte Spieler-Wächter dürfen Fahnen erobern, zählen dabei
+    // aber nur als 0,35 Einheit und sind deshalb deutlich langsamer.
     for (const u of units) {
-      if (dist(u, f) < f.r && !(u.team === playerTeam && u.type === 'defender' && playerGuardDeployed)) {
-        counts[u.team]++;
+      if (dist(u, f) < f.r) {
+        const isDeployedPlayerGuard = u.team === playerTeam && u.type === 'defender' && playerGuardDeployed;
+        counts[u.team] += isDeployedPlayerGuard ? 0.35 : 1;
       }
     }
     let topTeam = null, topVal = 0;
@@ -1408,8 +1409,8 @@ function update() {
     const otherSum = TEAMS.reduce((s, t) => s + (t === topTeam ? 0 : counts[t]), 0);
     const diff = topVal - otherSum;
     if (topTeam && diff > 0) {
-      // Mittelweg zwischen dem ursprünglichen Tempo (0,4) und dem zuletzt
-      // verlangsamten Tempo (0,085): eine Einheit benötigt rund 7,6 Sekunden.
+      // Normale Einheiten zählen voll; ausgesandte Spieler-Wächter nur zu 35 %.
+      // Dadurch können Wächter Fahnen sichern, brauchen allein aber deutlich länger.
       const captureRate = Math.min(diff, 4) * 0.22;
       if (f.capturer === topTeam) {
         f.progress = Math.min(100, f.progress + captureRate);
