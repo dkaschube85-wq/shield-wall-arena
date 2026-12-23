@@ -164,7 +164,8 @@
     <span class="red-txt" id="lbl-red">Rot <span id="redFlags">1</span></span> |
     <span class="purple-txt" id="lbl-purple">Violett <span id="purpleFlags">1</span></span> |
     <span class="green-txt" id="lbl-green">Grün <span id="greenFlags">1</span></span> |
-    <span class="orange-txt" id="lbl-orange" style="display:none">Orange <span id="orangeFlags">1</span></span> |\n    <span class="cyan-txt" id="lbl-cyan" style="display:none">Türkis <span id="cyanFlags">1</span></span>
+    <span class="orange-txt" id="lbl-orange" style="display:none">Orange <span id="orangeFlags">1</span></span> |
+    <span class="cyan-txt" id="lbl-cyan" style="display:none">Türkis <span id="cyanFlags">1</span></span>
   </div>
 </div>
 
@@ -282,9 +283,9 @@ function renderBiomePicker() {
     card.className = 'biome-card' + (b.id === selectedBiome.id ? ' selected' : '');
     card.innerHTML = `<div class="biome-swatch" style="background:${b.swatch}"></div><strong>${b.name}</strong><small>${b.desc}</small>`;
     card.onclick = () => { selectedBiome = b; renderBiomePicker(); };
-    const orangeOption=document.querySelector('#player-color option[value="orange"]'); orangeOption.disabled=b.id!=='colossus';
-    const cyanOption=document.querySelector('#player-color option[value="cyan"]'); cyanOption.disabled=b.id!=='colossus';
-    if(b.id!=='colossus' && ['orange','cyan'].includes(document.getElementById('player-color').value)) document.getElementById('player-color').value='blue';
+    const orangeOption=document.querySelector('#player-color option[value="orange"]'); orangeOption.disabled=selectedBiome.id!=='colossus';
+    const cyanOption=document.querySelector('#player-color option[value="cyan"]'); cyanOption.disabled=selectedBiome.id!=='colossus';
+    if(selectedBiome.id!=='colossus' && ['orange','cyan'].includes(document.getElementById('player-color').value)) document.getElementById('player-color').value='blue';
     grid.appendChild(card);
   }
 }
@@ -317,7 +318,7 @@ const upgrades = { dmg: 1, armor: 1, speed: 1, range: 1 };
 const upgradeCosts = { dmg: 60, armor: 60, speed: 50, range: 70 };
 
 const aiState = {};
-const AI_STYLES = ['aggressor', 'expander', 'guardian', 'raider'];
+const AI_STYLES = ['aggressor', 'expander', 'guardian', 'raider', 'balanced'];
 function initAIState() {
   const opponents = TEAMS.filter(t => t !== playerTeam);
   const shuffled = [...AI_STYLES].sort(() => Math.random() - 0.5);
