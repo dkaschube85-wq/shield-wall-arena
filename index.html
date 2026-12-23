@@ -1319,6 +1319,7 @@ function update() {
   if (player.atkCd === 0) {
     const target = units.find(u => u.team !== playerTeam && dist(player, u) < 40 * pMult.range);
     if (target) {
+      target.lastHitTeam = playerTeam;
       target.hp -= 24 * pMult.dmg * getTeamMults(target.team).armor;
       player.atkCd = 28; player.atkAnim = 10;
     } else {
@@ -1419,6 +1420,7 @@ function update() {
         let dmg = u.dmg * mult.dmg * getTeamMults(closest.team).armor;
         if (isPlayerGuard) dmg *= 0.92; // Elite-Wächter bleiben stark, verursachen aber etwas weniger Schaden.
         if ((closest.team === playerTeam && playerOrder === 'shieldwall') || closest.type === 'defender') dmg *= 0.54;
+        closest.lastHitTeam = u.team;
         closest.hp -= dmg;
         u.atkCd = u.type === 'spear' ? 46 : 36; u.atkAnim = 10;
       }
@@ -1453,7 +1455,7 @@ function update() {
     }
   }
 
-  units = units.filter(u => { if (u.hp <= 0) { scene.remove(u.mesh); return false; } return true; });
+  units = units.filter(u => { if (u.hp <= 0) { if (u.lastHitTeam && u.lastHitTeam !== u.team) scorePoints[u.lastHitTeam] = (scorePoints[u.lastHitTeam] || 0) + 25; scene.remove(u.mesh); return false; } return true; });
 
   if (player.hp <= 0 && !eliminated[playerTeam]) {
     player.hp = player.maxHp;
@@ -1541,8 +1543,8 @@ function update() {
     document.getElementById('endTitle').style.color = `#${TEAM_HEX[playerTeam].toString(16).padStart(6,'0')}`;
     document.getElementById('endSub').textContent = 'Alle gegnerischen Fraktionen wurden eliminiert.';
     if (!scoreVictoryAwarded) { scorePoints[playerTeam] += 500; scoreVictoryAwarded = true; }
-    renderEndResults();
     document.getElementById('overlay').style.display = 'flex';
+    renderEndResults();
   } else if (eliminated[playerTeam]) {
     eliminated[playerTeam] = true;
     gameOver = true;
