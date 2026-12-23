@@ -125,16 +125,23 @@
   }
 
   #overlay {
-    position: absolute; inset: 0; background: rgba(0,0,0,0.82);
-    display: none; flex-direction: column; align-items: center; justify-content: center;
-    z-index: 30; gap: 14px;
+    position: absolute; inset: 0; background: rgba(0,0,0,0.88);
+    display: none; flex-direction: column; align-items: center; justify-content: flex-start;
+    overflow-y: auto; -webkit-overflow-scrolling: touch;
+    z-index: 30; gap: 12px; padding: 22px 12px 28px;
   }
-  #overlay h1 { font-size: 38px; letter-spacing: 2px; }
-  #overlay p { font-size: 15px; color: #ddd; }
+  #overlay h1 { font-size: 34px; letter-spacing: 2px; flex: 0 0 auto; }
+  #overlay p { font-size: 14px; color: #ddd; text-align:center; flex:0 0 auto; }
   #overlay button {
     padding: 12px 28px; font-size: 16px; font-weight: bold;
-    background: #c83e2b; color: #fff; border: none; border-radius: 6px; cursor: pointer;
+    background: #c83e2b; color: #fff; border: none; border-radius: 6px; cursor: pointer; flex:0 0 auto;
   }
+  #results-panel { width:min(680px,96vw); background:rgba(28,33,26,.96); border:1px solid #756b52; border-radius:10px; padding:12px; }
+  #results-panel h2 { color:#f5c542; font-size:16px; margin:2px 0 8px; text-align:center; }
+  #score-chart { display:block; width:100%; height:190px; }
+  #score-ranking { display:grid; grid-template-columns:1fr auto; gap:5px 12px; font-size:13px; margin-top:10px; }
+  .score-team { display:flex; align-items:center; gap:7px; }
+  .score-dot { width:9px; height:9px; border-radius:50%; display:inline-block; flex:0 0 auto; }
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 
@@ -220,6 +227,11 @@
 <div id="overlay">
   <h1 id="endTitle">SIEG!</h1>
   <p id="endSub"></p>
+  <div id="results-panel">
+    <h2>SPIELVERLAUF · PUNKTE</h2>
+    <canvas id="score-chart" aria-label="Punkteentwicklung aller Fraktionen"></canvas>
+    <div id="score-ranking"></div>
+  </div>
   <button onclick="resetGame()">Nochmal spielen</button>
   <button style="background:#5a523e;" onclick="returnToMenu()">Landschaft wählen</button>
 </div>
@@ -309,6 +321,11 @@ let isPaused = false;
 let gold = 150;
 let goldTimer = 0;
 let gameElapsedFrames = 0;
+// Leichtgewichtiges Punktesystem: Ereignispunkte + periodische Fahnenpunkte.
+let scorePoints = {};
+let scoreHistory = [];
+let scoreSampleFrames = 0;
+let scoreVictoryAwarded = false;
 let playerGuardDeployed = false;
 let noFlagFrames = { blue: 0, red: 0, purple: 0, green: 0, orange: 0, cyan: 0 };
 const NO_FLAG_GRACE = 90 * 60;
@@ -976,6 +993,53 @@ window.addEventListener('resize', () => {
 });
 
 // --- MENÜ & UPGRADES ---
+function renderEndResults() {
+  const ranking = document.getElementById('score-ranking');
+  const chart = document.getElementById('score-chart');
+  const ctx = chart.getContext('2d');
+  const names = {blue:'Blau',red:'Rot',purple:'Violett',green:'Grün',orange:'Orange',cyan:'Türkis'};
+  const colors = {blue:'#2980b9',red:'#c0392b',purple:'#8e44ad',green:'#27ae60',orange:'#d97724',cyan:'#22b8cf'};
+  const finalSnapshot = Object.fromEntries(TEAMS.map(t => [t, scorePoints[t] || 0]));
+  const last = scoreHistory[scoreHistory.length-1];
+  if (!last || TEAMS.some(t => last[t] !== finalSnapshot[t])) scoreHistory.push(finalSnapshot);
+  const sorted = [...TEAMS].sort((a,b) => scorePoints[b]-scorePoints[a]);
+  ranking.innerHTML = '';
+  for (const t of sorted) {
+    const name = document.createElement('div');
+    name.className = 'score-team';
+    const dot = document.createElement('span'); dot.className = 'score-dot'; dot.style.background = colors[t];
+    const label = document.createElement('span'); label.textContent = names[t] + (t === playerTeam ? ' (Du)' : '');
+    name.append(dot,label);
+    const value = document.createElement('strong'); value.textContent = Math.round(scorePoints[t]).toLocaleString('de-DE') + ' Pkt.';
+    ranking.append(name,value);
+  }
+  const width = Math.max(280, Math.floor(chart.clientWidth));
+  const height = 190;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  chart.width = Math.floor(width*dpr); chart.height = Math.floor(height*dpr);
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.clearRect(0,0,width,height);
+  const left=34, right=10, top=12, bottom=25, plotW=width-left-right, plotH=height-top-bottom;
+  const maxValue=Math.max(100,...scoreHistory.flatMap(p=>TEAMS.map(t=>p[t]||0)));
+  ctx.font='10px system-ui'; ctx.fillStyle='#c9c4b8'; ctx.strokeStyle='rgba(220,215,200,.18)'; ctx.lineWidth=1;
+  for(let i=0;i<=4;i++){
+    const y=top+plotH*i/4, value=Math.round(maxValue*(1-i/4));
+    ctx.beginPath();ctx.moveTo(left,y);ctx.lineTo(width-right,y);ctx.stroke();
+    ctx.fillText(value.toLocaleString('de-DE'),2,y+3);
+  }
+  for(const t of TEAMS){
+    ctx.beginPath();ctx.strokeStyle=colors[t];ctx.lineWidth=t===playerTeam?3:2;
+    scoreHistory.forEach((point,i)=>{
+      const x=left+(scoreHistory.length<=1?0:plotW*i/(scoreHistory.length-1));
+      const y=top+plotH-(Math.max(0,point[t]||0)/maxValue)*plotH;
+      if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
+    });
+    ctx.stroke();
+  }
+  ctx.fillStyle='#c9c4b8';ctx.fillText('Spielbeginn',left,height-7);
+  ctx.textAlign='right';ctx.fillText('Spielende',width-right,height-7);ctx.textAlign='left';
+}
+
 function startSelectedGame() {
   selectedPlayerColor = document.getElementById('player-color').value;
   if(['orange','cyan'].includes(selectedPlayerColor) && selectedBiome.id!=='colossus') selectedPlayerColor='blue';
@@ -1083,6 +1147,10 @@ function resetGame() {
   configureArena();
   gameOver = false; isPaused = false;
   gold = 150; goldTimer = 0; gameElapsedFrames = 0; playerGuardDeployed = false;
+  scorePoints = Object.fromEntries(TEAMS.map(t => [t, 0]));
+  scoreHistory = [Object.fromEntries(TEAMS.map(t => [t, 0]))];
+  scoreSampleFrames = 0;
+  scoreVictoryAwarded = false;
   upgradeReminderShown = false;
   document.getElementById('btn-guard').textContent = 'Wächter rausschicken';
   for (const t of TEAMS) noFlagFrames[t] = 0;
@@ -1414,7 +1482,10 @@ function update() {
       const captureRate = Math.min(diff, 4) * 0.22;
       if (f.capturer === topTeam) {
         f.progress = Math.min(100, f.progress + captureRate);
-        if (f.progress >= 100) f.owner = topTeam;
+        if (f.progress >= 100 && f.owner !== topTeam) {
+          f.owner = topTeam;
+          scorePoints[topTeam] = (scorePoints[topTeam] || 0) + 100;
+        }
       } else {
         f.progress = Math.max(0, f.progress - captureRate);
         if (f.progress <= 0) { f.capturer = topTeam; f.owner = 'neutral'; }
@@ -1454,12 +1525,23 @@ function update() {
   document.getElementById('orangeFlags').textContent = counts.orange || 0;
   document.getElementById('cyanFlags').textContent = counts.cyan || 0;
 
+  // Alle fünf Sekunden: ein Punkt je gehaltener Fahne. Nur ein kleiner
+  // Zähler und ein kurzer Snapshot pro Intervall – keine Arbeit pro Renderframe.
+  scoreSampleFrames++;
+  if (scoreSampleFrames >= 300) {
+    scoreSampleFrames = 0;
+    for (const t of TEAMS) scorePoints[t] += counts[t];
+    scoreHistory.push(Object.fromEntries(TEAMS.map(t => [t, scorePoints[t]])));
+  }
+
   const allOpponentsEliminated = TEAMS.filter(t => t !== playerTeam).every(t => eliminated[t]);
   if (counts[playerTeam] === flags.length || allOpponentsEliminated) {
     gameOver = true;
     document.getElementById('endTitle').textContent = 'SIEG!';
     document.getElementById('endTitle').style.color = `#${TEAM_HEX[playerTeam].toString(16).padStart(6,'0')}`;
     document.getElementById('endSub').textContent = 'Alle gegnerischen Fraktionen wurden eliminiert.';
+    if (!scoreVictoryAwarded) { scorePoints[playerTeam] += 500; scoreVictoryAwarded = true; }
+    renderEndResults();
     document.getElementById('overlay').style.display = 'flex';
   } else if (eliminated[playerTeam]) {
     eliminated[playerTeam] = true;
@@ -1467,6 +1549,7 @@ function update() {
     document.getElementById('endTitle').textContent = 'NIEDERLAGE!';
     document.getElementById('endTitle').style.color = '#ff6b5b';
     document.getElementById('endSub').textContent = units.every(u => u.team !== playerTeam) ? 'Deine letzte Einheit wurde besiegt.' : '90 Sekunden ohne eigene Flagge sind abgelaufen.';
+    renderEndResults();
     document.getElementById('overlay').style.display = 'flex';
   }
 }
