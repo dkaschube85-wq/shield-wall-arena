@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>Shield Wall Arena 3D - 4 Fraktionen &amp; Landschaften</title>
+<title>Shield Wall Arena 3D - Fraktionen &amp; Landschaften</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
   body { background: #141713; color: #f0ece2; font-family: system-ui, sans-serif; width: 100vw; height: 100vh; overflow: hidden; }
@@ -610,43 +610,30 @@ function createBases() {
     const hpBar = new THREE.Mesh(new THREE.PlaneGeometry(34, 2.6), new THREE.MeshBasicMaterial({ color: 0x2ecc71, side: THREE.DoubleSide }));
     hpBar.position.set(to3DX(gateX), 28.1, to3DZ(gateY) + 0.4); group.add(hpBar);
 
-    // Kleiner Wehrturm aus wenigen Low-Poly-Bauteilen.
-    const towerX = d.cx + (d.gateSide === 'east' ? -BASE_HALF + 17 : BASE_HALF - 17);
-    const towerY = d.cy - BASE_HALF + 17;
+    // Zwei kompakte Tortürme flankieren den vorhandenen Torweg.
+    // Sie sind rein dekorativ: keine wirkungslose Bogenschützen- oder Pfeilmechanik.
     const stoneMat = new THREE.MeshStandardMaterial({ color: selectedBiome.wall, roughness: 0.95 });
-    const darkStoneMat = new THREE.MeshStandardMaterial({ color: 0x393832, roughness: 1 });
-    const woodMat = new THREE.MeshStandardMaterial({ color: 0x604326, roughness: 0.95 });
-    const tower = new THREE.Group();
-    const towerBase = new THREE.Mesh(new THREE.BoxGeometry(37, 43, 37), stoneMat);
-    towerBase.position.set(to3DX(towerX), 21.5, to3DZ(towerY)); tower.add(towerBase);
-    const towerTop = new THREE.Mesh(new THREE.BoxGeometry(43, 5, 43), darkStoneMat);
-    towerTop.position.set(to3DX(towerX), 44, to3DZ(towerY)); tower.add(towerTop);
-    // Vier Zinnen am Turmkopf.
-    for (const sx of [-1,1]) for (const sz of [-1,1]) {
-      const merlon = new THREE.Mesh(new THREE.BoxGeometry(8, 9, 8), stoneMat);
-      merlon.position.set(to3DX(towerX)+sx*14, 50.5, to3DZ(towerY)+sz*14); tower.add(merlon);
+    const capMat = new THREE.MeshStandardMaterial({ color: 0x393832, roughness: 1 });
+    const flagMat = new THREE.MeshStandardMaterial({ color: TEAM_HEX[d.team], roughness: 0.82 });
+    const towerPositions = [
+      { x: gateX, y: gateY - 49 },
+      { x: gateX, y: gateY + 49 }
+    ];
+    for (const p of towerPositions) {
+      const tower = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.BoxGeometry(31, 43, 31), stoneMat);
+      body.position.set(to3DX(p.x), 21.5, to3DZ(p.y)); tower.add(body);
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(36, 5, 36), capMat);
+      cap.position.set(to3DX(p.x), 44, to3DZ(p.y)); tower.add(cap);
+      for (const sx of [-1,1]) for (const sz of [-1,1]) {
+        const merlon = new THREE.Mesh(new THREE.BoxGeometry(7, 8, 7), stoneMat);
+        merlon.position.set(to3DX(p.x)+sx*12, 50, to3DZ(p.y)+sz*12); tower.add(merlon);
+      }
+      const pennant = new THREE.Mesh(new THREE.BoxGeometry(2, 13, 8), flagMat);
+      pennant.position.set(to3DX(p.x), 58, to3DZ(p.y)-4); tower.add(pennant);
+      tower.traverse(o => { if (o.isMesh) { o.castShadow=false; o.receiveShadow=false; } });
+      group.add(tower);
     }
-    // Kleiner teamfarbener Wimpel.
-    const pennant = new THREE.Mesh(new THREE.BoxGeometry(2, 15, 9), new THREE.MeshStandardMaterial({color:TEAM_HEX[d.team], roughness:.8}));
-    pennant.position.set(to3DX(towerX), 59, to3DZ(towerY)-3); tower.add(pennant);
-    // Stark vereinfachte Bogenschützen-Silhouette auf der Wehrplattform.
-    const archerBody = new THREE.Mesh(new THREE.CylinderGeometry(4.5,5.5,13,7), new THREE.MeshStandardMaterial({color:TEAM_HEX[d.team], roughness:.9}));
-    archerBody.position.set(to3DX(towerX), 53, to3DZ(towerY)+3); tower.add(archerBody);
-    const archerHead = new THREE.Mesh(new THREE.SphereGeometry(4.2,7,5), new THREE.MeshStandardMaterial({color:0xb98761, roughness:.9}));
-    archerHead.position.set(to3DX(towerX), 62, to3DZ(towerY)+3); tower.add(archerHead);
-    const bow = new THREE.Mesh(new THREE.TorusGeometry(5,1.1,5,10,Math.PI), woodMat);
-    bow.position.set(to3DX(towerX)+5, 54, to3DZ(towerY)+7); bow.rotation.y=Math.PI/2; tower.add(bow);
-    tower.traverse(o => { if (o.isMesh) { o.castShadow=false; o.receiveShadow=false; } });
-    group.add(tower);
-
-    // Ein wiederverwendeter Pfeil pro Turm, der nur während des Schusses sichtbar ist.
-    const arrow = new THREE.Group();
-    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(.65,.65,13,5), woodMat);
-    arrow.add(shaft);
-    const tip = new THREE.Mesh(new THREE.ConeGeometry(1.7,4,5), darkStoneMat);
-    tip.position.y=8; arrow.add(tip);
-    arrow.visible=false;
-    scene.add(arrow);
 
     scene.add(group);
     bases.push({
@@ -655,8 +642,6 @@ function createBases() {
       gateOutX: d.gateSide === 'east' ? maxX + 26 : minX - 26,
       gateInX:  d.gateSide === 'east' ? maxX - 26 : minX + 26,
       gateHp: 450, gateMaxHp: 450, gateDestroyed: false,
-      towerX, towerY, towerCooldown: 50 + Math.floor(Math.random()*80),
-      towerArrow: arrow, towerShot: null,
       group, gateMesh, hpBg, hpBar
     });
   }
@@ -1107,9 +1092,9 @@ function spawnUnit(team, type, x, y) {
   const isDef = type === 'defender';
   units.push({
     team, type, x, y, r: isDef ? 10 : 9.2,
-    hp: isDef ? 155 : (isSpear ? 74 : 98),
-    maxHp: isDef ? 155 : (isSpear ? 74 : 98),
-    dmg: isDef ? 16 : (isSpear ? 20 : 14),
+    hp: isDef ? 145 : (isSpear ? 74 : 98),
+    maxHp: isDef ? 145 : (isSpear ? 74 : 98),
+    dmg: isDef ? 15 : (isSpear ? 20 : 14),
     range: isSpear ? 38 : 26,
     speed: isDef ? 1.55 : (isSpear ? 1.8 : 2.02),
     atkCd: 0, atkAnim: 0,
@@ -1196,52 +1181,11 @@ function update() {
 
   const pMult = getTeamMults(playerTeam);
 
+  // Tore regenerieren langsam; die Tortürme selbst sind reine Festungsdetails.
   for (const b of bases) {
     if (!eliminated[b.team] && b.gateHp < b.gateMaxHp) {
       b.gateHp = Math.min(b.gateMaxHp, b.gateHp + 0.08);
       if (b.gateDestroyed && b.gateHp >= b.gateMaxHp * 0.25) b.gateDestroyed = false;
-    }
-    // Der Turm verteidigt ausschließlich seine eigene Festung, nicht eroberte Feldflaggen.
-    if (b.towerShot) {
-      const shot = b.towerShot;
-      shot.t++;
-      const tx = shot.target === player ? player.x : shot.target.x;
-      const ty = shot.target === player ? player.y : shot.target.y;
-      const alive = shot.target === player ? !eliminated[playerTeam] : units.includes(shot.target);
-      if (!alive || b.gateDestroyed || eliminated[b.team]) {
-        b.towerArrow.visible = false; b.towerShot = null;
-      } else {
-        const p = Math.min(1, shot.t / shot.duration);
-        const sx = to3DX(b.towerX), sz = to3DZ(b.towerY);
-        const ex = to3DX(tx), ez = to3DZ(ty);
-        const pos = new THREE.Vector3(sx+(ex-sx)*p, 57 + Math.sin(p*Math.PI)*18, sz+(ez-sz)*p);
-        b.towerArrow.position.copy(pos);
-        const dir = new THREE.Vector3(ex-sx, (57 + Math.sin((p+.015)*Math.PI)*18)-(57 + Math.sin(p*Math.PI)*18), ez-sz).normalize();
-        b.towerArrow.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),dir);
-        if (p >= 1) {
-          if (shot.target === player) player.hp -= 4;
-          else if (units.includes(shot.target)) shot.target.hp -= 4;
-          b.towerArrow.visible = false; b.towerShot = null;
-        }
-      }
-    } else {
-      b.towerCooldown--;
-      if (b.towerCooldown <= 0 && !b.gateDestroyed && !eliminated[b.team]) {
-        let target = null, best = 285;
-        for (const u of units) if (u.team !== b.team) {
-          const d = Math.hypot(u.x-b.towerX,u.y-b.towerY);
-          if (d < best) { best=d; target=u; }
-        }
-        if (b.team !== playerTeam && !eliminated[playerTeam]) {
-          const d = Math.hypot(player.x-b.towerX,player.y-b.towerY);
-          if (d < best) { best=d; target=player; }
-        }
-        if (target) {
-          b.towerShot = {target,t:0,duration:18};
-          b.towerArrow.visible = true;
-        }
-        b.towerCooldown = 180;
-      }
     }
   }
 
@@ -1290,6 +1234,7 @@ function update() {
     if (u.atkAnim > 0) u.atkAnim--;
 
     const isBlue = u.team === playerTeam;
+    const isPlayerGuard = isBlue && u.type === 'defender' && playerGuardDeployed;
     const mult = getTeamMults(u.team);
     const uRange = u.range * mult.range;
 
@@ -1306,7 +1251,7 @@ function update() {
     let fighting = false;
     let gateTarget = null;
 
-    if (u.type === 'defender' && !(u.team === playerTeam && playerGuardDeployed)) {
+    if (u.type === 'defender' && !isPlayerGuard) {
       const home = bases.find(b => b.team === u.team);
       const playerDeployed = u.team === playerTeam && playerGuardDeployed;
       const guardRadius = BASE_HALF + (playerDeployed ? 175 : 58);
@@ -1359,7 +1304,8 @@ function update() {
       u.angle = Math.atan2(closest.y - u.y, closest.x - u.x);
       if (u.atkCd === 0) {
         let dmg = u.dmg * mult.dmg * getTeamMults(closest.team).armor;
-        if ((closest.team === playerTeam && playerOrder === 'shieldwall') || closest.type === 'defender') dmg *= 0.5;
+        if (isPlayerGuard) dmg *= 0.92; // Elite-Wächter bleiben stark, verursachen aber etwas weniger Schaden.
+        if ((closest.team === playerTeam && playerOrder === 'shieldwall') || closest.type === 'defender') dmg *= 0.54;
         closest.hp -= dmg;
         u.atkCd = u.type === 'spear' ? 46 : 36; u.atkAnim = 10;
       }
